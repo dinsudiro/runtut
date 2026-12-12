@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import SimrsImport from './SimrsImport';
 
 type Workspace = { id: string; name: string };
 type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
@@ -204,6 +205,7 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
 }
 
 function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClient; workspace: string; canEdit: boolean }) {
+  const [importVersion, setImportVersion] = useState(0);
   const [draft, setDraft] = useState(emptyFilters);
   const [filters, setFilters] = useState(emptyFilters);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
@@ -218,6 +220,9 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
   ] as const;
 
   return <>
+    {canEdit && <SimrsImport client={client} workspace={workspace} onSaved={() => {
+      setCursors([null]); setImportVersion((value) => value + 1);
+    }} />}
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       if (invalidRange) return;
@@ -247,7 +252,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
           onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setCursors([null]); }}>Reset</button>}
       </div>
     </form>
-    <VisitPage key={JSON.stringify([filters, cursor])} client={client} workspace={workspace}
+    <VisitPage key={JSON.stringify([filters, cursor, importVersion])} client={client} workspace={workspace}
       canEdit={canEdit} filters={filters} cursor={cursor} pageNumber={cursors.length}
       previous={() => setCursors((current) => current.length > 1 ? current.slice(0, -1) : current)}
       next={(next) => setCursors((current) => current[current.length - 1] === next ? current : [...current, next])} />
