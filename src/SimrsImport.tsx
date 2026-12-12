@@ -1,0 +1,225 @@
+import { useEffect, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+const fields = [
+  ['registration', 'Registrasi', 'No.Reg', true],
+  ['mrn', 'Nomor RM', 'No.RM', false],
+  ['patient_name', 'Nama pasien', 'Nama Pasien', true],
+  ['admitted_on', 'Tanggal masuk', 'Tanggal Masuk', true],
+  ['discharged_on', 'Tanggal keluar', 'Tanggal Keluar', true],
+  ['unit', 'Unit', 'UNIT', false],
+  ['payer_name', 'Penjamin', 'Penjamin', false],
+  ['insurance', 'Total asuransi', 'Total Asuransi', false],
+  ['billing', 'Total billing', 'Total Billing', false],
+] as const;
+type Field = typeof fields[number][0];
+type Mapping = Record<Field, number>;
+type Source = { headers: string[]; rows: string[][] };
+type Visit = {
+  registration: string; mrn: string | null; patient_name: string;
+  admitted_on: string; discharged_on: string; unit: string | null;
+  payer_name: string | null; revenue: string | null;
+};
+type Preview = { rows: Visit[]; errors: number; fileDuplicates: number; serverDuplicates: number; notes: string[] };
+const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
+const numberFormat = new Intl.NumberFormat('id-ID');
+const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+async function readSimrs(file: File): Promise<Source> {
+  if (file.size > 80 * 1024 * 1024) throw new Error('Ukuran file maksimal 80 MB.');
+  const html = await file.text();
+  const decoder = document.createElement('textarea');
+  const text = (value: string) => value.replace(/<[^>]*>/g, '')
+    .replace(/&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]+);/gi, (entity) => {
+      decoder.innerHTML = entity;
+      return decoder.value;
+    }).trim();
+  let headers: string[] = [];
+  const rows: string[][] = [];
+  for (const match of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
+    const cells = Array.from(match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]\s*>/gi), (m) => text(m[1]));
+    if (!headers.length) {
+      if (['noreg','namapasien','tanggalmasuk','tanggalkeluar'].every((name) => cells.some((c) => normalize(c) === name))) headers = cells;
+      continue;
+    }
+    if (cells.length === headers.length && cells.some(Boolean)) rows.push(cells);
+    else if (cells.length && cells.some(Boolean) && !/^(?:grand\s+)?(?:total|jumlah)\b/i.test(cells[0]) &&
+      !/^&nbsp;$/i.test(cells[0]) && cells.length > 3) rows.push(cells);
+    if (rows.length && rows.length % 1000 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+  if (!headers.length || !rows.length) throw new Error('Tabel SIMRS tidak ditemukan. Pilih ekspor XLS rekap pasien perusahaan.');
+  return { headers, rows };
+}
+
+const months = [
+  ['jan'], ['feb'], ['mar'], ['apr'], ['mei','may'], ['jun'], ['jul'],
+  ['agu','ags','aug'], ['sep'], ['okt','oct'], ['nov'], ['des','dec'],
+];
+
+function parseDate(value: string) {
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const local = /^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i.exec(value);
+  const y = Number(iso?.[1] ?? local?.[3]);
+  const m = iso ? Number(iso[2]) : months.findIndex((names) => names.includes(local?.[2].slice(0, 3).toLowerCase() ?? '')) + 1;
+  const d = Number(iso?.[3] ?? local?.[1]);
+  if (!y || !m || !d || y < 1900 || y > 9999) return null;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? date.toISOString().slice(0, 10) : null;
+}
+
+function amount(value: string) {
+  if (!value) return null;
+  if (!/^-?\d{1,16}(?:\.\d{1,2})?$/.test(value)) throw new Error('Format pendapatan tidak valid');
+  return Number(value) === 0 ? null : value;
+}
+
+function validate(source: Source, mapping: Mapping): Preview {
+  const preview: Preview = { rows: [], errors: 0, fileDuplicates: 0, serverDuplicates: 0, notes: [] };
+  const seen = new Set<string>();
+  source.rows.forEach((row, i) => {
+    const get = (key: Field) => row[mapping[key]] ?? '';
+    try {
+      const registration = get('registration'), patient_name = get('patient_name');
+      const admitted_on = parseDate(get('admitted_on')), discharged_on = parseDate(get('discharged_on'));
+      if (!registration || !patient_name) throw new Error('Nama pasien dan nomor registrasi wajib diisi');
+      if (!admitted_on || !discharged_on || discharged_on < admitted_on) throw new Error('Tanggal kunjungan tidak valid');
+      if (patient_name.length > 200 || (['registration','mrn','unit','payer_name'] as const).some((key) => get(key).length > 120)) {
+        throw new Error('Isi kolom melebihi panjang yang diizinkan');
+      }
+      const insurance = amount(get('insurance')), billing = amount(get('billing'));
+      const key = registration.toLowerCase();
+      if (seen.has(key)) {
+        preview.fileDuplicates += 1;
+        if (preview.notes.length < 12) preview.notes.push(`Baris data ${i + 1} · Duplikat registrasi di file`);
+        return;
+      }
+      seen.add(key);
+      preview.rows.push({ registration, patient_name, admitted_on, discharged_on,
+        mrn: get('mrn') || null, unit: get('unit') || null, payer_name: get('payer_name') || null,
+        revenue: insurance ?? billing });
+    } catch (error) {
+      preview.errors += 1;
+      if (preview.notes.length < 12) preview.notes.push(`Baris data ${i + 1} · ${(error as Error).message}`);
+    }
+  });
+  return preview;
+}
+
+export default function SimrsImport({ client, workspace, onSaved }: {
+  client: SupabaseClient; workspace: string; onSaved: () => void;
+}) {
+  const [source, setSource] = useState<Source | null>(null);
+  const [mapping, setMapping] = useState<Mapping | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  async function load(file: File) {
+    setBusy(true); setSource(null); setMapping(null); setPreview(null); setStatus('Membaca file…'); setError('');
+    try {
+      const result = await readSimrs(file);
+      setSource(result);
+      setMapping(Object.fromEntries(fields.map(([key,, label]) => [
+        key, result.headers.findIndex((h) => normalize(h) === normalize(label)),
+      ])) as Mapping);
+      setStatus(`${numberFormat.format(result.rows.length)} baris terbaca.`);
+    } catch (e) {
+      setStatus(''); setError((e as Error).message);
+    } finally { setBusy(false); }
+  }
+
+  async function check() {
+    if (!source || !mapping || controller.current) return;
+    const abort = new AbortController();
+    controller.current = abort;
+    setBusy(true); setPreview(null); setError(''); setStatus('Memvalidasi dan mengecek duplikat…');
+    try {
+      const result = validate(source, mapping);
+      const duplicates = new Set<string>();
+      const keys = result.rows.map(({ registration }) => registration);
+      for (let i = 0; i < keys.length; i += 8000) {
+        const chunks = [0, 2000, 4000, 6000].map((offset) => keys.slice(i + offset, i + offset + 2000)).filter((chunk) => chunk.length);
+        await Promise.all(chunks.map(async (chunk) => {
+          const response = await client.rpc('hospitalops_patient_import', {
+            target_workspace: workspace, records: chunk, save_rows: false,
+          }).abortSignal(abort.signal).returns<{ duplicates: string[] }>();
+          if (response.error || !response.data) throw Error('duplicate check');
+          response.data.duplicates.forEach((key) => duplicates.add(key));
+        }));
+        setStatus(`Duplikat diperiksa ${numberFormat.format(Math.min(i + 8000, keys.length))} / ${numberFormat.format(keys.length)}.`);
+      }
+      result.rows = result.rows.filter(({ registration }) => !duplicates.has(registration.toLowerCase()));
+      result.serverDuplicates = duplicates.size;
+      setPreview(result); setStatus('Pratinjau siap.');
+    } catch {
+      abort.abort(); setStatus(''); setError('Cek duplikat gagal. Coba periksa lagi.');
+    } finally { controller.current = null; setBusy(false); }
+  }
+
+  async function save() {
+    if (!preview?.rows.length || controller.current) return;
+    const abort = new AbortController();
+    controller.current = abort;
+    setBusy(true); setError('');
+    let inserted = 0, duplicates = 0, checked = 0;
+    try {
+      for (let i = 0; i < preview.rows.length; i += 1000) {
+        setStatus(`Menyimpan ${numberFormat.format(checked)} / ${numberFormat.format(preview.rows.length)}…`);
+        const chunk = preview.rows.slice(i, i + 1000);
+        const response = await client.rpc('hospitalops_patient_import', {
+          target_workspace: workspace, records: chunk, save_rows: true,
+        }).abortSignal(abort.signal).returns<{ inserted: number; duplicates: number }>();
+        if (response.error || !response.data) throw Error('save failed');
+        inserted += response.data.inserted; duplicates += response.data.duplicates; checked += chunk.length;
+      }
+      setStatus(`${numberFormat.format(inserted)} kunjungan disimpan. ${numberFormat.format(duplicates)} duplikat baru dilewati.`);
+      setPreview(null);
+    } catch {
+      setStatus(`${numberFormat.format(inserted)} kunjungan terkonfirmasi tersimpan.`);
+      setError('Impor terhenti. Periksa lagi sebelum melanjutkan. Baris yang sudah tersimpan akan dilewati.');
+      setPreview(null);
+    } finally {
+      controller.current = null; setBusy(false);
+      if (!abort.signal.aborted) onSaved();
+    }
+  }
+
+  const missing = mapping && fields.some(([key,,, required]) => required && mapping[key] < 0);
+  return <details className="rounded-lg border border-slate-200 p-3">
+    <summary className="cursor-pointer text-sm font-semibold">Impor Excel SIMRS</summary>
+    <div className="mt-3 space-y-3 text-sm">
+      <label className="block">File ekspor XLS rekap pasien perusahaan
+        <input className="mt-1 block w-full" type="file" accept=".xls" disabled={busy}
+          onChange={(event) => { const file = event.target.files?.[0]; if (file) void load(file); }} />
+      </label>
+      {source && mapping && <div className="grid gap-2 sm:grid-cols-2">
+        {fields.map(([key, label,, required]) => <label key={key} className="block">
+          {label}{required && ' (wajib)'}
+          <select className={control + ' mt-1 block w-full'} value={mapping[key]} disabled={busy}
+            onChange={(event) => { setMapping({ ...mapping, [key]: Number(event.target.value) }); setPreview(null); setStatus(''); }}>
+            <option value={-1}>Pilih kolom</option>
+            {source.headers.map((header, i) => <option key={i} value={i}>{header}</option>)}
+          </select>
+        </label>)}
+      </div>}
+      {source && <button className={control} disabled={busy || Boolean(missing)} onClick={check}>Validasi dan cek duplikat</button>}
+      {status && <p role="status">{status}</p>}
+      {error && <p role="alert" className="text-red-800">{error}</p>}
+      {preview && <div className="space-y-2">
+        <p>{numberFormat.format(preview.rows.length)} siap disimpan · {numberFormat.format(preview.errors)} tidak valid · {numberFormat.format(preview.fileDuplicates)} duplikat file · {numberFormat.format(preview.serverDuplicates)} sudah ada</p>
+        {preview.notes.length > 0 && <ul className="list-disc pl-5">{preview.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+        {preview.rows.length > 0 && <ul className="divide-y rounded border px-3">
+          {preview.rows.slice(0, 5).map((row) => <li key={row.registration} className="py-2">
+            {row.patient_name} · {row.registration} · {row.discharged_on} · {row.unit ?? '—'} · Rp {row.revenue === null ? '—' : numberFormat.format(Number(row.revenue))}
+          </li>)}
+        </ul>}
+        <button className={control} disabled={busy || !preview.rows.length} onClick={save}>
+          Simpan {numberFormat.format(preview.rows.length)} kunjungan valid
+        </button>
+      </div>}
+    </div>
+  </details>;
+}
