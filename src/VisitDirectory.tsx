@@ -14,6 +14,8 @@ type Visit = {
   payer_group: string | null;
   revenue: number | null;
 };
+type Filters = { search: string; from: string; to: string; unit: string; payer: string };
+const emptyFilters: Filters = { search: '', from: '', to: '', unit: '', payer: '' };
 type Page = { rows: Visit[]; more: boolean; next_cursor: string | null };
 type Result<T> = { data: T | null; pending: boolean; error: boolean };
 
@@ -85,21 +87,24 @@ function VisitDetail({ client, workspace, id, onClose }: {
   );
 }
 
-function VisitPage({ client, workspace, cursor, pageNumber, previous, next }: {
-  client: SupabaseClient; workspace: string; cursor: string | null;
+function VisitPage({ client, workspace, filters, cursor, pageNumber, previous, next }: {
+  client: SupabaseClient; workspace: string; filters: Filters; cursor: string | null;
   pageNumber: number; previous: () => void; next: (cursor: string) => void;
 }) {
   const [selected, select] = useState<string | null>(null);
-  const request = useCallback((signal: AbortSignal) => client.rpc('hospitalops_patient_cursor_page', {
+  const request = useCallback((signal: AbortSignal) => client.rpc('hospitalops_patient_search_page', {
     target_workspace: workspace, before_id: cursor, page_size: 25,
-  }).returns<Page>().abortSignal(signal), [client, workspace, cursor]);
+    search_text: filters.search || null,
+    discharged_from: filters.from || null, discharged_to: filters.to || null,
+    visit_unit: filters.unit || null, payer: filters.payer || null,
+  }).returns<Page>().abortSignal(signal), [client, workspace, cursor, filters]);
   const { data, pending, error, retry } = useQuery(request);
   const trigger = useRef<HTMLButtonElement | null>(null);
 
   return <section aria-label="Daftar kunjungan" className="space-y-4">
     {pending && <p role="status">Memuat kunjungan…</p>}
     {error && <LoadError message="Daftar kunjungan gagal dimuat." retry={retry} />}
-    {data?.rows.length === 0 && <p>Belum ada kunjungan.</p>}
+    {data?.rows.length === 0 && <p>Tidak ada kunjungan yang cocok.</p>}
     {Boolean(data?.rows.length) && <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
       {data?.rows.map((visit) => <li key={visit.id} className="grid gap-2 px-4 py-3 sm:grid-cols-3 sm:items-center">
         <button className="min-h-10 text-left font-semibold text-brand-900 underline underline-offset-4"
@@ -123,11 +128,54 @@ function VisitPage({ client, workspace, cursor, pageNumber, previous, next }: {
 }
 
 function WorkspaceVisits({ client, workspace }: { client: SupabaseClient; workspace: string }) {
+  const [draft, setDraft] = useState(emptyFilters);
+  const [filters, setFilters] = useState(emptyFilters);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const cursor = cursors[cursors.length - 1];
-  return <VisitPage key={cursor ?? 'first'} client={client} workspace={workspace} cursor={cursor}
-    pageNumber={cursors.length} previous={() => setCursors(cursors.slice(0, -1))}
-    next={(next) => setCursors([...cursors, next])} />;
+  const invalidRange = Boolean(draft.from && draft.to && draft.from > draft.to);
+  const activeFilters = Object.values(filters).some(Boolean);
+  const fields = [
+    { name: 'from', label: 'Tanggal keluar dari', type: 'date' },
+    { name: 'to', label: 'Tanggal keluar sampai', type: 'date' },
+    { name: 'unit', label: 'Nama unit', type: 'text' },
+    { name: 'payer', label: 'Nama penjamin', type: 'text' },
+  ] as const;
+
+  return <>
+    <form className="space-y-3" onSubmit={(event) => {
+      event.preventDefault();
+      if (invalidRange) return;
+      setFilters({ ...draft, search: draft.search.trim(), unit: draft.unit.trim(), payer: draft.payer.trim() });
+      setCursors([null]);
+    }}>
+      <label className="block text-sm font-medium">
+        Cari kunjungan
+        <input type="search" className={control + ' mt-1 block w-full'} maxLength={120}
+          placeholder="Nama pasien, nomor RM, atau registrasi"
+          value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })} />
+      </label>
+      <details className="rounded-lg border border-slate-200 p-3">
+        <summary className="cursor-pointer text-sm font-medium">Filter kunjungan{activeFilters ? ' · aktif' : ''}</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {fields.map(({ name, label, type }) => <label key={name} className="block min-w-0 text-sm">
+            {label}
+            <input type={type} className={control + ' mt-1 block w-full min-w-0'} maxLength={120}
+              value={draft[name]} onChange={(event) => setDraft({ ...draft, [name]: event.target.value })} />
+          </label>)}
+        </div>
+      </details>
+      {invalidRange && <p role="alert" className="text-sm text-red-800">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
+      <div className="flex gap-2">
+        <button type="submit" className={control} disabled={invalidRange}>Terapkan</button>
+        {(activeFilters || Object.values(draft).some(Boolean)) && <button type="button" className={control}
+          onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setCursors([null]); }}>Reset</button>}
+      </div>
+    </form>
+    <VisitPage key={JSON.stringify([filters, cursor])} client={client} workspace={workspace}
+      filters={filters} cursor={cursor} pageNumber={cursors.length}
+      previous={() => setCursors((current) => current.length > 1 ? current.slice(0, -1) : current)}
+      next={(next) => setCursors((current) => current[current.length - 1] === next ? current : [...current, next])} />
+  </>;
 }
 
 export default function VisitDirectory({ client }: { client: SupabaseClient }) {
