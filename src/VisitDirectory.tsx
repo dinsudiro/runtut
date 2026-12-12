@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 type Workspace = { id: string; name: string };
+type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
 type Visit = {
+  revision: number;
   id: string;
   patient_name: string;
   mrn: string | null;
@@ -50,14 +52,82 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
   </div>;
 }
 
-function VisitDetail({ client, workspace, id, onClose }: {
-  client: SupabaseClient; workspace: string; id: string; onClose: () => void;
+function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: {
+  client: SupabaseClient; workspace: string; visit: Visit;
+  onCancel: () => void; onSaved: (visit: Visit) => void; onConflict: () => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const inFlight = useRef(false);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current || conflict) return;
+    const fields = new FormData(event.currentTarget);
+    const value = (name: string) => String(fields.get(name) ?? '').trim() || null;
+    const admitted = value('admitted');
+    const discharged = value('discharged');
+    if (admitted && discharged && discharged < admitted) {
+      setError('Tanggal keluar harus sama atau setelah tanggal masuk.');
+      return;
+    }
+    inFlight.current = true;
+    setPending(true);
+    setError('');
+    try {
+      const { data, error } = await client.rpc('hospitalops_patient_visit_update', {
+        target_workspace: workspace, target_visit_id: visit.id, expected_revision: visit.revision,
+        new_unit: value('unit'), new_payer_name: value('payer'),
+        new_admitted_on: admitted, new_discharged_on: discharged,
+      }).returns<Visit>();
+      if (error?.code === 'PT409') {
+        setConflict(true);
+        setError('Kunjungan sudah diubah. Muat versi terbaru sebelum mengedit lagi.');
+      } else if (error || !data) {
+        setError('Perubahan gagal disimpan. Periksa akses atau coba lagi.');
+      } else {
+        onSaved(data);
+      }
+    } catch {
+      setError('Perubahan gagal disimpan. Periksa koneksi dan coba lagi.');
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+  }
+
+  const fields = [
+    ['unit', 'Unit', 'text', visit.unit], ['payer', 'Penjamin', 'text', visit.payer_name],
+    ['admitted', 'Tanggal masuk', 'date', visit.admitted_on],
+    ['discharged', 'Tanggal keluar', 'date', visit.discharged_on],
+  ];
+  return <form onSubmit={save} className="space-y-3">
+    {fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
+      {label}
+      <input name={name ?? undefined} type={type ?? undefined} maxLength={120} defaultValue={value ?? ''}
+        disabled={pending} className={control + ' mt-1 block w-full'} />
+    </label>)}
+    {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={control} disabled={pending} onClick={onCancel}>Batal</button>
+      {conflict ? <button type="button" className={control} onClick={onConflict}>Muat versi terbaru</button>
+        : <button type="submit" className={control} disabled={pending}>{pending ? 'Menyimpan…' : 'Simpan'}</button>}
+    </div>
+  </form>;
+}
+
+function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
+  client: SupabaseClient; workspace: string; id: string; canEdit: boolean; onClose: () => void; onChange: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState<Visit | null>(null);
   const request = useCallback((signal: AbortSignal) => client.rpc('hospitalops_patient_visit_detail', {
     target_workspace: workspace, target_visit_id: id,
   }).returns<Visit>().abortSignal(signal), [client, workspace, id]);
-  const { data, pending, error, retry } = useQuery(request);
+  const { data: loaded, pending, error, retry } = useQuery(request);
+  const data = saved ?? loaded;
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -78,17 +148,23 @@ function VisitDetail({ client, workspace, id, onClose }: {
       </div>
       {pending && <p role="status">Memuat detail…</p>}
       {error && <LoadError message="Detail kunjungan gagal dimuat." retry={retry} />}
-      {data && <dl className="grid grid-cols-2 gap-4 text-sm">
+      {saved && !editing && <p role="status" className="mb-3 text-sm">Perubahan disimpan.</p>}
+      {data && !editing && <dl className="grid grid-cols-2 gap-4 text-sm">
         {fields.map(([label, value]) => <div key={label}>
           <dt className="text-slate-600">{label}</dt><dd className="break-words font-medium">{value ?? '—'}</dd>
         </div>)}
       </dl>}
+      {data && canEdit && !pending && (editing
+        ? <EditVisit client={client} workspace={workspace} visit={data} onCancel={() => setEditing(false)}
+            onSaved={(visit) => { setSaved(visit); setEditing(false); onChange(); }}
+            onConflict={() => { setSaved(null); setEditing(false); retry(); onChange(); }} />
+        : <button className={control + ' mt-4'} onClick={() => setEditing(true)}>Edit kunjungan</button>)}
     </dialog>
   );
 }
 
-function VisitPage({ client, workspace, filters, cursor, pageNumber, previous, next }: {
-  client: SupabaseClient; workspace: string; filters: Filters; cursor: string | null;
+function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, previous, next }: {
+  client: SupabaseClient; workspace: string; canEdit: boolean; filters: Filters; cursor: string | null;
   pageNumber: number; previous: () => void; next: (cursor: string) => void;
 }) {
   const [selected, select] = useState<string | null>(null);
@@ -122,12 +198,12 @@ function VisitPage({ client, workspace, filters, cursor, pageNumber, previous, n
       <button className={control} disabled={!data?.more || !data.next_cursor}
         onClick={() => { if (data?.next_cursor) next(data.next_cursor); }}>Berikutnya</button>
     </nav>
-    {selected && <VisitDetail client={client} workspace={workspace} id={selected}
+    {selected && <VisitDetail client={client} workspace={workspace} id={selected} canEdit={canEdit} onChange={retry}
       onClose={() => { select(null); requestAnimationFrame(() => trigger.current?.focus()); }} />}
   </section>;
 }
 
-function WorkspaceVisits({ client, workspace }: { client: SupabaseClient; workspace: string }) {
+function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClient; workspace: string; canEdit: boolean }) {
   const [draft, setDraft] = useState(emptyFilters);
   const [filters, setFilters] = useState(emptyFilters);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
@@ -172,7 +248,7 @@ function WorkspaceVisits({ client, workspace }: { client: SupabaseClient; worksp
       </div>
     </form>
     <VisitPage key={JSON.stringify([filters, cursor])} client={client} workspace={workspace}
-      filters={filters} cursor={cursor} pageNumber={cursors.length}
+      canEdit={canEdit} filters={filters} cursor={cursor} pageNumber={cursors.length}
       previous={() => setCursors((current) => current.length > 1 ? current.slice(0, -1) : current)}
       next={(next) => setCursors((current) => current[current.length - 1] === next ? current : [...current, next])} />
   </>;
@@ -180,21 +256,22 @@ function WorkspaceVisits({ client, workspace }: { client: SupabaseClient; worksp
 
 export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
-  const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspaces')
-    .select('id,name').order('name').order('id').returns<Workspace[]>().abortSignal(signal), [client]);
+  const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
+    .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
   if (pending) return <p role="status">Memuat workspace…</p>;
   if (error) return <LoadError message="Workspace gagal dimuat." retry={retry} />;
-  const workspace = data?.find((item) => item.id === chosen) ?? data?.[0];
+  const membership = data?.find((item) => item.hospitalops_workspaces?.id === chosen) ?? data?.[0];
+  const workspace = membership?.hospitalops_workspaces;
   if (!workspace) return <p>Akun ini belum punya akses ke workspace.</p>;
   return <section className="space-y-4 border-t border-slate-200 pt-5">
     <h2 className="text-xl font-semibold">Kunjungan</h2>
     <label className="flex flex-wrap items-center gap-2 text-sm">
       Workspace
       <select className={control} value={workspace.id} onChange={(event) => choose(event.target.value)}>
-        {data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        {data?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
       </select>
     </label>
-    <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} />
+    <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={membership?.role === 'owner'} />
   </section>;
 }
