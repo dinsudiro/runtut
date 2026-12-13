@@ -464,18 +464,18 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   if (!workspace) return <p>Akun ini belum punya akses ke workspace.</p>;
   const canEdit = membership?.role === 'owner';
   const referenceOpen = canEdit && showReference;
-  const claimsOpen = canEdit && showClaims;
+  const claimsOpen = showClaims;
   return <section className="space-y-4 border-t border-slate-200 pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-xl font-semibold">{claimsOpen ? 'Approval' : referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
-      {canEdit && <div className="flex flex-wrap gap-2">
-        <button className={control} onClick={() => { setShowClaims(false); setShowReference(!showReference); }}>
+      <div className="flex flex-wrap gap-2">
+        {canEdit && <button className={control} onClick={() => { setShowClaims(false); setShowReference(!showReference); }}>
           {referenceOpen ? 'Kembali ke Kunjungan' : 'Setup Referensi'}
-        </button>
+        </button>}
         <button className={control} onClick={() => { setShowReference(false); setShowClaims(!showClaims); }}>
           {claimsOpen ? 'Kembali ke Kunjungan' : 'Approval'}
         </button>
-      </div>}
+      </div>
     </div>
     <label className="flex flex-wrap items-center gap-2 text-sm">
       Workspace
@@ -483,7 +483,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
         {data?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
       </select>
     </label>
-    {claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} /> : referenceOpen
+    {claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit} /> : referenceOpen
       ? <>
         <nav aria-label="Jenis referensi" className="flex flex-wrap gap-2">
           <button className={control} aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
