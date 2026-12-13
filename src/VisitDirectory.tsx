@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js';
 import SimrsImport from './SimrsImport';
 import PayerReference from './PayerReference';
+import TemanUcc, { AffiliatePicker, type Affiliate } from './TemanUcc';
 
 type Workspace = { id: string; name: string };
 type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
@@ -24,6 +25,9 @@ type Visit = {
   payer_type?: string | null;
   pic_utama?: string | null;
   pic_override?: string | null;
+  ucc_referred?: boolean | null;
+  ucc_affiliate_id?: string | null;
+  ucc_affiliate_name?: string | null;
   revenue: number | null;
 };
 type Filters = { search: string; from: string; to: string; unit: string; payerType: string };
@@ -75,6 +79,10 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [ucc, setUcc] = useState(visit.ucc_referred == null ? '' : visit.ucc_referred ? 'yes' : 'no');
+  const [affiliate, setAffiliate] = useState<Affiliate | null>(() =>
+    visit.ucc_affiliate_id && visit.ucc_affiliate_name
+      ? { id: visit.ucc_affiliate_id, affiliate_name: visit.ucc_affiliate_name } : null);
   const [conflict, setConflict] = useState(false);
   const [payerName, setPayerName] = useState(visit.payer_name ?? '');
   const previewRequest = useCallback((signal: AbortSignal) => {
@@ -115,7 +123,7 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current || conflict) return;
+    if (inFlight.current || conflict || (ucc === 'yes' && !affiliate)) return;
     const fields = new FormData(event.currentTarget);
     const value = (name: string) => String(fields.get(name) ?? '').trim() || null;
     const admitted = value('admitted');
@@ -128,12 +136,14 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     setPending(true);
     setError('');
     try {
-      const { data, error } = await client.rpc('hospitalops_patient_visit_update_with_pic', {
+      const { data, error } = await client.rpc('hospitalops_patient_visit_update_with_ucc', {
         target_workspace: workspace, target_visit_id: visit.id, expected_revision: visit.revision,
         new_unit: value('unit'), new_payer_name: value('payer'),
         new_admitted_on: admitted, new_discharged_on: discharged,
         new_procedure_ids: selected.filter(Boolean),
         new_pic_override: value('pic_override'),
+        new_ucc_referred: ucc === '' ? null : ucc === 'yes',
+        new_ucc_affiliate_id: ucc === 'yes' ? affiliate?.id : null,
       }).returns<Visit>();
       if (error?.code === 'PT409') {
         setConflict(true);
@@ -169,6 +179,19 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
         placeholder={payerName.trim() === (visit.payer_name ?? '').trim() && visit.pic_utama ? visit.pic_utama : 'Ikuti PIC Utama'} />
       <span className="mt-1 block text-xs text-slate-600">Kosongkan untuk mengikuti PIC Utama sesuai tipe penjamin.</span>
     </label>
+    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+      <legend className="px-1 text-sm font-semibold">Teman UCC</legend>
+      <label className="block text-sm">Pasien dari Teman UCC
+        <select className={control + ' mt-1 block w-full'} value={ucc} disabled={pending}
+          onChange={(event) => { setUcc(event.target.value); if (event.target.value !== 'yes') setAffiliate(null); }}>
+          <option value="">Belum ditentukan</option>
+          <option value="yes">Ya</option>
+          <option value="no">Bukan</option>
+        </select>
+      </label>
+      {ucc === 'yes' && <AffiliatePicker client={client} workspace={workspace}
+        selected={affiliate} onSelect={setAffiliate} disabled={pending} />}
+    </fieldset>
     {sample.error && <LoadError message="Sample Rujukan gagal diperiksa." retry={sample.retry} />}
     {sample.data && sample.data.status !== 'ineligible' && <div className="rounded-lg border border-slate-200 p-3 text-sm">
       <p>Sample Rujukan</p>
@@ -206,7 +229,7 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     <div className="flex flex-wrap gap-2">
       <button type="button" className={control} disabled={pending} onClick={onCancel}>Batal</button>
       {conflict ? <button type="button" className={control} onClick={onConflict}>Muat versi terbaru</button>
-        : <button type="submit" className={control} disabled={pending}>{pending ? 'Menyimpan…' : 'Simpan'}</button>}
+        : <button type="submit" className={control} disabled={pending || (ucc === 'yes' && !affiliate)}>{pending ? 'Menyimpan…' : 'Simpan'}</button>}
     </div>
   </form>;
 }
@@ -231,6 +254,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
     ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
     ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
     ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
+    ['Teman UCC', data.ucc_referred === true ? data.ucc_affiliate_name : data.ucc_referred === false ? 'Bukan' : 'Belum ditentukan'],
     ['PIC Kunjungan', data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
     ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
     ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
@@ -387,7 +411,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
 export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
   const [showReference, setShowReference] = useState(false);
-  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample'>('payer');
+  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc'>('payer');
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
     .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
@@ -417,8 +441,11 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
           <button className={control} aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
           <button className={control} aria-pressed={referenceKind === 'procedure'} onClick={() => setReferenceKind('procedure')}>Tindakan</button>
           <button className={control} aria-pressed={referenceKind === 'sample'} onClick={() => setReferenceKind('sample')}>Sample Rujukan</button>
+          <button className={control} aria-pressed={referenceKind === 'ucc'} onClick={() => setReferenceKind('ucc')}>Teman UCC</button>
         </nav>
-        <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />
+        {referenceKind === 'ucc'
+          ? <TemanUcc key={workspace.id} client={client} workspace={workspace.id} />
+          : <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />}
       </>
       : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
   </section>;

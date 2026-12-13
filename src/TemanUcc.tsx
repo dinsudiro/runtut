@@ -1,0 +1,127 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+export type Affiliate = { id: string; affiliate_name: string };
+type Scope = { client: SupabaseClient; workspace: string };
+const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
+const pageSize = 20;
+
+function useAffiliateSearch({ client, workspace }: Scope, query: string, page: number, refresh: number, enabled: boolean) {
+  const [response, setResponse] = useState<{
+    query: string; page: number; refresh: number; rows: Affiliate[]; error: boolean;
+  }>();
+  const term = query.trim().replace(/\s+/g, ' ').toLowerCase();
+  useEffect(() => {
+    if (!enabled) return;
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          let request = client.from('hospitalops_ucc_affiliates')
+            .select('id,affiliate_name').eq('workspace_id', workspace);
+          if (term) request = request.ilike('name_key', '%' + term.replace(/[\\%_]/g, '\\$&') + '%');
+          const { data, error } = await request.order('name_key')
+            .range(page * pageSize, (page + 1) * pageSize).returns<Affiliate[]>().abortSignal(abort.signal);
+          if (!abort.signal.aborted) setResponse({ query: term, page, refresh, rows: data ?? [], error: Boolean(error) });
+        } catch {
+          if (!abort.signal.aborted) setResponse({ query: term, page, refresh, rows: [], error: true });
+        }
+      })();
+    }, 250);
+    return () => { clearTimeout(timer); abort.abort(); };
+  }, [client, workspace, term, page, refresh, enabled]);
+  const current = enabled && response?.query === term && response.page === page && response.refresh === refresh;
+  return { pending: enabled && !current, error: current && response.error, rows: current ? response.rows : [] };
+}
+
+export function AffiliatePicker({ client, workspace, selected, onSelect, disabled }: Scope & {
+  selected: Affiliate | null; onSelect: (item: Affiliate | null) => void; disabled: boolean;
+}) {
+  const [query, setQuery] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const searching = !selected && Boolean(query.trim());
+  const result = useAffiliateSearch({ client, workspace }, query, 0, refresh, searching);
+
+  if (selected) return <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
+    <span>Teman UCC: <strong>{selected.affiliate_name}</strong></span>
+    <button type="button" className={control} disabled={disabled} onClick={() => { setQuery(''); onSelect(null); }}>Ganti affiliator</button>
+  </div>;
+
+  return <div className="space-y-2">
+    <label className="block text-sm">Cari nama Teman UCC
+      <input type="search" className={control + ' mt-1 block w-full'} value={query}
+        placeholder="Ketik nama affiliator" maxLength={200} disabled={disabled}
+        onChange={(event) => setQuery(event.target.value)} />
+    </label>
+    {result.pending && <p role="status" className="text-sm">Mencari Teman UCC…</p>}
+    {result.error && <div role="alert" className="text-sm">
+      <p>Pencarian gagal.</p>
+      <button type="button" className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button>
+    </div>}
+    {searching && !result.pending && !result.error && result.rows.length === 0 && <p className="text-sm">Nama tidak ditemukan.</p>}
+    {result.rows.length > 0 && <ul aria-label="Hasil pencarian Teman UCC" className="max-h-48 divide-y overflow-y-auto rounded border">
+      {result.rows.slice(0, pageSize).map((item) => <li key={item.id}>
+        <button type="button" className="min-h-10 w-full break-words px-3 py-2 text-left text-sm hover:bg-slate-100"
+          disabled={disabled} onClick={() => onSelect(item)}>{item.affiliate_name}</button>
+      </li>)}
+    </ul>}
+    {result.rows.length > pageSize && <p className="text-xs text-slate-600">Ketik nama lebih lengkap untuk mempersempit hasil.</p>}
+  </div>;
+}
+
+export default function TemanUcc({ client, workspace }: Scope) {
+  const [name, setName] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const result = useAffiliateSearch({ client, workspace }, search, page, refresh, true);
+
+  async function register(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !name.trim()) return;
+    setBusy(true); setStatus(''); setError('');
+    try {
+      const response = await client.from('hospitalops_ucc_affiliates')
+        .insert({ workspace_id: workspace, affiliate_name: name.trim() }).select('id').single();
+      if (response.error || !response.data) {
+        setError(response.error?.code === '23505' ? 'Nama Teman UCC sudah terdaftar.' : 'Nama gagal didaftarkan.');
+        return;
+      }
+      setName(''); setSearch(''); setPage(0); setRefresh((value) => value + 1);
+      setStatus('Teman UCC terdaftar.');
+    } catch {
+      setError('Nama gagal didaftarkan. Coba lagi.');
+    } finally { setBusy(false); }
+  }
+
+  return <section className="space-y-4" aria-label="Teman UCC">
+    <form className="space-y-2 rounded-lg border border-slate-200 p-3" onSubmit={register}>
+      <label className="block text-sm">Nama affiliator Ummi Care Club
+        <input className={control + ' mt-1 block w-full'} value={name} maxLength={200}
+          required disabled={busy} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <button className={control} disabled={busy || !name.trim()}>{busy ? 'Mendaftarkan…' : 'Daftarkan Teman UCC'}</button>
+      {status && <p role="status">{status}</p>}
+      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+    </form>
+    <label className="block text-sm">Cari Teman UCC
+      <input type="search" className={control + ' mt-1 block w-full'} value={search} maxLength={200}
+        onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
+    </label>
+    {result.pending && <p role="status">Memuat Teman UCC…</p>}
+    {result.error && <div role="alert"><p>Daftar gagal dimuat.</p>
+      <button className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button></div>}
+    {!result.pending && !result.error && result.rows.length === 0 && <p>Belum ada nama yang cocok.</p>}
+    {result.rows.length > 0 && <ul className="divide-y rounded border">
+      {result.rows.slice(0, pageSize).map((item) => <li key={item.id} className="break-words p-3">{item.affiliate_name}</li>)}
+    </ul>}
+    {(page > 0 || result.rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman Teman UCC">
+      <button className={control} disabled={result.pending || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
+      <span className="text-sm">Halaman {page + 1}</span>
+      <button className={control} disabled={result.pending || result.rows.length <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</button>
+    </nav>}
+  </section>;
+}
