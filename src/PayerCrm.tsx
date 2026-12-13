@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { picControl as control } from './PicAccounts';
 
-type Payer = { payer_key: string; payer_name: string; payer_type: string; pic_name: string | null };
+type Payer = { payer_key: string; payer_name: string; payer_type: string; pic_name: string | null; total_contribution?: number | null };
 type PortfolioRow = Payer & { follow_up: string | null; due_on: string | null; ends_on: string | null };
 type Activity = { id: string; kind: string; summary: string; occurred_on: string; actor_name: string | null };
 type FollowUp = { id: string; follow_up: string; due_on: string; completed_at: string | null };
@@ -13,6 +13,7 @@ const field = control + ' mt-1 block w-full';
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' });
 const displayDate = (value: string) => date.format(new Date(value));
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());
+const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 const pageSize = 40;
 const tabs = ['Profil Mitra', 'Jejak Relasi', 'Agenda Follow-up', 'Kontrak'] as const;
 
@@ -62,6 +63,9 @@ export default function PayerCrm({ client, workspace }: Scope) {
         <button className="w-full space-y-1 break-words px-3 py-3 text-left hover:bg-slate-50" onClick={() => setSelected(row.payer_key)}>
           <span className="block font-semibold text-emerald-900">{row.payer_name}</span>
           <span className="block text-sm">{row.payer_type} · {row.pic_name ?? 'PIC belum ditetapkan'}</span>
+          {row.total_contribution != null && <span className="block text-sm font-medium">
+            Total kontribusi {currency.format(row.total_contribution)}
+          </span>}
           {row.due_on && <span className="block text-sm">Follow-up {displayDate(row.due_on)} · {row.follow_up}</span>}
           {row.ends_on && <span className="block text-sm">Kontrak hingga {displayDate(row.ends_on)}</span>}
         </button>
@@ -127,6 +131,10 @@ function PayerProfile({ client, workspace, payer }: Scope & { payer: string }) {
     <header>
       <h3 className="break-words text-lg font-semibold">{profile.payer_name}</h3>
       <p className="text-sm">{profile.payer_type} · {profile.pic_name ?? 'PIC Utama belum ditetapkan'}</p>
+      {profile.total_contribution != null && <p className="mt-2 text-sm">
+        Total kontribusi <strong>{currency.format(profile.total_contribution)}</strong>
+        <span className="block text-slate-600">Seluruh periode</span>
+      </p>}
     </header>
     <nav className="flex flex-wrap gap-2" aria-label="Menu profil penjamin">
       {tabs.map((item) => <button key={item} className={control + (tab === item ? ' border-emerald-700 bg-emerald-50' : '')}
