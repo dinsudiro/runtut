@@ -45,9 +45,10 @@ type RequestStatus = 'pending' | 'approved' | 'rejected';
 const statusLabel: Record<RequestStatus, string> = {
   pending: 'Menunggu ACC', approved: 'Disetujui', rejected: 'Ditolak',
 };
-type UccRequest = { id: string; affiliate_name: string; requester_name: string; status: RequestStatus };
+type UccRequest = { id: string; affiliate_name: string; requester_name: string; status: RequestStatus; reviewed_at?: string | null };
 type Claim = {
   status?: RequestStatus;
+  reviewed_at?: string | null;
   id: string;
   registration: string | null;
   requester_name: string;
@@ -79,6 +80,7 @@ function ClaimDetails({ row }: { row: Claim }) {
 }
 export function PicClaims({ client, workspace, canManage }: Scope & { canManage: boolean }) {
   const [uccRows, setUccRows] = useState<UccRequest[]>([]);
+  const [view, setView] = useState<RequestStatus>('pending');
   const [name, setName] = useState('');
   const [rows, setRows] = useState<Claim[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +93,7 @@ export function PicClaims({ client, workspace, canManage }: Scope & { canManage:
     setRows(null);
     void (async () => {
       try {
-        const r = await client.rpc('hospitalops_approval_requests', { w: workspace, action: 'list' })
+        const r = await client.rpc('hospitalops_approval_requests', { w: workspace, action: canManage && view !== 'pending' ? view : 'list' })
           .returns<{ pic: Claim[]; ucc: UccRequest[] }>().abortSignal(abort.signal);
         if (!abort.signal.aborted) {
           if (r.error || !r.data) setError('Daftar pengajuan gagal dimuat.');
@@ -102,7 +104,7 @@ export function PicClaims({ client, workspace, canManage }: Scope & { canManage:
       }
     })();
     return () => abort.abort();
-  }, [client, workspace, refresh]);
+  }, [client, workspace, refresh, canManage, view]);
   async function submitUcc(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !name.trim()) return;
@@ -152,7 +154,23 @@ export function PicClaims({ client, workspace, canManage }: Scope & { canManage:
       <button className={picControl} disabled={busy} onClick={() => setDecision({ id, name, kind, approve: false })}>Tolak</button>
     </div>;
   }
+  const canReview = canManage && view === 'pending';
+  function decisionStatus(status?: RequestStatus, reviewedAt?: string | null) {
+    return <p className="text-sm font-semibold">
+      {status && statusLabel[status]}{reviewedAt && ' · ' + approvalDate.format(new Date(reviewedAt))}
+    </p>;
+  }
   return <section className="space-y-4" aria-label="Approval">
+    {canManage && <label className="flex flex-wrap items-center gap-2 text-sm">
+      Status pengajuan
+      <select className={picControl} value={view} disabled={busy} onChange={(event) => {
+        setRows(null); setDecision(null); setError(''); setView(event.target.value as RequestStatus);
+      }}>
+        <option value="pending">Menunggu ACC</option>
+        <option value="approved">Riwayat disetujui</option>
+        <option value="rejected">Riwayat ditolak</option>
+      </select>
+    </label>}
     {message && <p role="status">{message}</p>}
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
       {!rows && <button className={picControl} onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</button>}
@@ -171,8 +189,7 @@ export function PicClaims({ client, workspace, canManage }: Scope & { canManage:
         {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
           <h4 className="break-words font-semibold">{row.patient_name ?? 'Nama pasien tidak tersedia'}</h4>
           <ClaimDetails row={row} />
-          {canManage ? reviewControls(row.id, row.requester_name, 'pic')
-            : <p className="text-sm font-semibold">{row.status && statusLabel[row.status]}</p>}
+          {canReview ? reviewControls(row.id, row.requester_name, 'pic') : decisionStatus(row.status, row.reviewed_at)}
         </li>)}
       </ul>}
       <h3 className="font-semibold">Pengajuan Teman UCC</h3>
@@ -180,8 +197,7 @@ export function PicClaims({ client, workspace, canManage }: Scope & { canManage:
         {uccRows.map((row) => <li key={row.id} className="space-y-2 p-3">
           <h4 className="break-words font-semibold">{row.affiliate_name}</h4>
           <p className="break-words text-sm">Pengaju {row.requester_name}</p>
-          {canManage ? reviewControls(row.id, row.affiliate_name, 'ucc')
-            : <p className="text-sm font-semibold">{statusLabel[row.status]}</p>}
+          {canReview ? reviewControls(row.id, row.affiliate_name, 'ucc') : decisionStatus(row.status, row.reviewed_at)}
         </li>)}
       </ul>}
     </div>}
