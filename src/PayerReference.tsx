@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-type Reference = { payer_key: string; payer_name: string; payer_type: string };
+type Reference = { payer_key: string; payer_name: string; payer_type: string | number };
 const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 25;
+const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 const settings = {
   payer: { table: 'hospitalops_payer_references', key: 'payer_key', name: 'payer_name', value: 'payer_type',
     label: 'penjamin', classification: 'Tipe Penjamin' },
+  sample: { table: 'hospitalops_referral_sample_references', key: 'name_key', name: 'sample_name', value: 'unit_price',
+    label: 'sample rujukan', classification: 'Tarif per sampel (Rp)' },
   procedure: { table: 'hospitalops_procedure_references', key: 'name_key', name: 'procedure_name', value: 'care_category',
     label: 'tindakan', classification: 'Kategori Perawatan' },
 } as const;
@@ -67,14 +70,19 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     const payerName = name.trim();
     const payerType = type.trim();
     if (saving || !payerName || !payerType) return;
+    if (kind === 'sample' && (!/^\d{1,10}(?:[.,]\d{1,2})?$/.test(payerType))) {
+      setSaveError('Masukkan tarif rupiah tanpa pemisah ribuan, misalnya 150000.');
+      return;
+    }
+    const mappedValue = kind === 'sample' ? payerType.replace(',', '.') : payerType;
     setSaving(true);
     setMessage('');
     setSaveError('');
     try {
       const table = client.from(config.table);
       const request = editing
-        ? table.update({ [config.value]: payerType }).eq('workspace_id', workspace).eq(config.key, editing.payer_key)
-        : table.insert({ workspace_id: workspace, [config.name]: payerName, [config.value]: payerType });
+        ? table.update({ [config.value]: mappedValue }).eq('workspace_id', workspace).eq(config.key, editing.payer_key)
+        : table.insert({ workspace_id: workspace, [config.name]: payerName, [config.value]: mappedValue });
       const { data, error } = await request.select(config.key).single();
       if (error || !data) {
         setSaveError(error?.code === '23505' ? 'Nama sudah terdaftar. Cari referensinya untuk mengubah nilai.' : 'Referensi gagal disimpan.');
@@ -99,7 +107,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
             disabled={saving || Boolean(editing)} required onChange={(event) => setName(event.target.value)} />
         </label>
         <label className="text-sm">{config.classification}
-          <input className={control + ' mt-1 block w-full'} value={type} maxLength={120}
+          <input className={control + ' mt-1 block w-full'} value={type} inputMode={kind === 'sample' ? 'decimal' : undefined} maxLength={120}
             disabled={saving} required onChange={(event) => setType(event.target.value)} />
         </label>
       </div>
@@ -126,9 +134,9 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     {rows.length > 0 && <ul className="divide-y rounded-lg border border-slate-200">
       {rows.slice(0, pageSize).map((item) => <li key={item.payer_key} className="flex items-center justify-between gap-3 p-3">
         <div className="min-w-0 break-words"><p className="font-medium">{item.payer_name}</p>
-          <p className="text-sm text-slate-600">{item.payer_type}</p></div>
+          <p className="text-sm text-slate-600">{kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type}</p></div>
         <button className={control} disabled={saving} aria-label={'Ubah ' + item.payer_name}
-          onClick={() => { setEditing(item); setName(item.payer_name); setType(item.payer_type); setMessage(''); setSaveError(''); }}>Ubah</button>
+          onClick={() => { setEditing(item); setName(item.payer_name); setType(String(item.payer_type)); setMessage(''); setSaveError(''); }}>Ubah</button>
       </li>)}
     </ul>}
     {(page > 0 || rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman referensi">
