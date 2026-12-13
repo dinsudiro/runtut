@@ -5,7 +5,9 @@ import PayerReference from './PayerReference';
 
 type Workspace = { id: string; name: string };
 type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
+type Procedure = { id: string; procedure_name: string; care_category: string };
 type Visit = {
+  procedures?: Procedure[];
   revision: number;
   id: string;
   patient_name: string;
@@ -63,6 +65,31 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [selected, setSelected] = useState(() => visit.procedures?.map(({ id }) => id) ?? []);
+  const [choices, setChoices] = useState(visit.procedures ?? []);
+  const [procedureStatus, setProcedureStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    setProcedureStatus('loading');
+    void (async () => {
+      try {
+        const options: Procedure[] = [];
+        for (let offset = 0; !abort.signal.aborted; offset += 500) {
+          const { data, error } = await client.from('hospitalops_procedure_references')
+            .select('id,procedure_name,care_category').eq('workspace_id', workspace)
+            .order('name_key').range(offset, offset + 499).returns<Procedure[]>().abortSignal(abort.signal);
+          if (error || !data) throw error ?? new Error('Missing procedure references');
+          options.push(...data);
+          if (data.length < 500) break;
+        }
+        if (!abort.signal.aborted) { setChoices(options); setProcedureStatus('ready'); }
+      } catch {
+        if (!abort.signal.aborted) setProcedureStatus('error');
+      }
+    })();
+    return () => abort.abort();
+  }, [client, workspace, attempt]);
   const inFlight = useRef(false);
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -80,10 +107,11 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     setPending(true);
     setError('');
     try {
-      const { data, error } = await client.rpc('hospitalops_patient_visit_update', {
+      const { data, error } = await client.rpc('hospitalops_patient_visit_update_v2', {
         target_workspace: workspace, target_visit_id: visit.id, expected_revision: visit.revision,
         new_unit: value('unit'), new_payer_name: value('payer'),
         new_admitted_on: admitted, new_discharged_on: discharged,
+        new_procedure_ids: selected.filter(Boolean),
       }).returns<Visit>();
       if (error?.code === 'PT409') {
         setConflict(true);
@@ -112,6 +140,34 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
       <input name={name ?? undefined} type={type ?? undefined} maxLength={120} defaultValue={value ?? ''}
         disabled={pending} className={control + ' mt-1 block w-full'} />
     </label>)}
+    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+      <legend className="px-1 text-sm font-semibold">Tindakan</legend>
+      {procedureStatus === 'loading' && <p role="status" className="text-sm">Memuat referensi tindakan…</p>}
+      {procedureStatus === 'error' && <div role="alert" className="text-sm">
+        <p>Referensi tindakan gagal dimuat.</p>
+        <button type="button" className={control} onClick={() => retry((n) => n + 1)}>Coba lagi</button>
+      </div>}
+      {procedureStatus === 'ready' && choices.length === 0 && <p className="text-sm">Tambahkan tindakan di Setup Referensi.</p>}
+      {selected.map((id, index) => {
+        const chosen = choices.find((item) => item.id === id);
+        return <div key={index} className="space-y-2 rounded border border-slate-200 p-2">
+          <label className="block text-sm">Nama Tindakan {index + 1}
+            <select className={control + ' mt-1 block w-full'} value={id}
+              disabled={pending || procedureStatus !== 'ready'}
+              onChange={(event) => setSelected(selected.map((item, i) => i === index ? event.target.value : item))}>
+              <option value="">Pilih tindakan</option>
+              {choices.filter((item) => item.id === id || !selected.includes(item.id)).map((item) =>
+                <option key={item.id} value={item.id}>{item.procedure_name}</option>)}
+            </select>
+          </label>
+          <p className="text-sm">Kategori Perawatan: <strong>{chosen?.care_category ?? '—'}</strong></p>
+          <button className={control} type="button" disabled={pending} onClick={() => setSelected(selected.filter((_, i) => i !== index))}>Hapus baris</button>
+        </div>;
+      })}
+      <button className={control} type="button"
+        disabled={pending || procedureStatus !== 'ready' || selected.length >= Math.min(50, choices.length) || selected.includes('')}
+        onClick={() => setSelected([...selected, ''])}>Tambah tindakan</button>
+    </fieldset>
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={control} disabled={pending} onClick={onCancel}>Batal</button>
@@ -163,6 +219,12 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
             onSaved={(visit) => { setSaved(visit); setEditing(false); onChange(); }}
             onConflict={() => { setSaved(null); setEditing(false); retry(); onChange(); }} />
         : <button className={control + ' mt-4'} onClick={() => setEditing(true)}>Edit kunjungan</button>)}
+      {data && !editing && Boolean(data.procedures?.length) && <div className="mt-4 text-sm">
+        <h3 className="font-semibold">Tindakan dan Kategori Perawatan</h3>
+        <ul className="mt-2 space-y-1">
+          {data.procedures?.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
+        </ul>
+      </div>}
     </dialog>
   );
 }
@@ -268,6 +330,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
 export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
   const [showReference, setShowReference] = useState(false);
+  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure'>('payer');
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
     .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
@@ -292,7 +355,13 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
       </select>
     </label>
     {referenceOpen
-      ? <PayerReference key={workspace.id} client={client} workspace={workspace.id} />
+      ? <>
+        <nav aria-label="Jenis referensi" className="flex flex-wrap gap-2">
+          <button className={control} aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
+          <button className={control} aria-pressed={referenceKind === 'procedure'} onClick={() => setReferenceKind('procedure')}>Tindakan</button>
+        </nav>
+        <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />
+      </>
       : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
   </section>;
 }

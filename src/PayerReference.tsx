@@ -4,8 +4,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 type Reference = { payer_key: string; payer_name: string; payer_type: string };
 const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 25;
+const settings = {
+  payer: { table: 'hospitalops_payer_references', key: 'payer_key', name: 'payer_name', value: 'payer_type',
+    label: 'penjamin', classification: 'Tipe Penjamin' },
+  procedure: { table: 'hospitalops_procedure_references', key: 'name_key', name: 'procedure_name', value: 'care_category',
+    label: 'tindakan', classification: 'Kategori Perawatan' },
+} as const;
 
-export default function PayerReference({ client, workspace }: { client: SupabaseClient; workspace: string }) {
+export default function PayerReference({ client, workspace, kind = 'payer' }: {
+  client: SupabaseClient; workspace: string; kind?: keyof typeof settings;
+}) {
+  const config = settings[kind];
   const [rows, setRows] = useState<Reference[]>([]);
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
@@ -26,12 +35,12 @@ export default function PayerReference({ client, workspace }: { client: Supabase
     setListError(false);
     setRows([]);
     const needle = search.trim().replace(/\s+/g, ' ').toLowerCase().replace(/[\\%_]/g, '\\$&');
-    let query = client.from('hospitalops_payer_references')
-      .select('payer_key,payer_name,payer_type').eq('workspace_id', workspace);
-    if (needle) query = query.ilike('payer_key', '%' + needle + '%');
+    let query = client.from(config.table)
+      .select(`payer_key:${config.key},payer_name:${config.name},payer_type:${config.value}`).eq('workspace_id', workspace);
+    if (needle) query = query.ilike(config.key, '%' + needle + '%');
     void (async () => {
       try {
-        const { data, error } = await query.order('payer_key')
+        const { data, error } = await query.order(config.key)
           .range(page * pageSize, (page + 1) * pageSize)
           .returns<Reference[]>().abortSignal(abort.signal);
         if (abort.signal.aborted) return;
@@ -44,7 +53,7 @@ export default function PayerReference({ client, workspace }: { client: Supabase
       }
     })();
     return () => abort.abort();
-  }, [client, workspace, search, page, refresh]);
+  }, [client, workspace, search, page, refresh, config]);
 
   function reset() {
     setEditing(null);
@@ -62,13 +71,13 @@ export default function PayerReference({ client, workspace }: { client: Supabase
     setMessage('');
     setSaveError('');
     try {
-      const table = client.from('hospitalops_payer_references');
+      const table = client.from(config.table);
       const request = editing
-        ? table.update({ payer_type: payerType }).eq('workspace_id', workspace).eq('payer_key', editing.payer_key)
-        : table.insert({ workspace_id: workspace, payer_name: payerName, payer_type: payerType });
-      const { data, error } = await request.select('payer_key').single();
+        ? table.update({ [config.value]: payerType }).eq('workspace_id', workspace).eq(config.key, editing.payer_key)
+        : table.insert({ workspace_id: workspace, [config.name]: payerName, [config.value]: payerType });
+      const { data, error } = await request.select(config.key).single();
       if (error || !data) {
-        setSaveError(error?.code === '23505' ? 'Penjamin sudah ada. Cari penjamin itu untuk mengubah tipenya.' : 'Referensi gagal disimpan.');
+        setSaveError(error?.code === '23505' ? 'Nama sudah terdaftar. Cari referensinya untuk mengubah nilai.' : 'Referensi gagal disimpan.');
         return;
       }
       reset();
@@ -83,13 +92,13 @@ export default function PayerReference({ client, workspace }: { client: Supabase
 
   return <section className="space-y-5" aria-label="Setup Referensi">
     <form className="space-y-3 rounded-lg border border-slate-200 p-3" onSubmit={save}>
-      <h3 className="font-semibold">{editing ? 'Ubah tipe penjamin' : 'Tambah referensi penjamin'}</h3>
+      <h3 className="font-semibold">{editing ? 'Ubah ' + config.classification : 'Tambah referensi ' + config.label}</h3>
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-sm">Nama penjamin
+        <label className="text-sm">Nama {config.label}
           <input className={control + ' mt-1 block w-full'} value={name} maxLength={250}
             disabled={saving || Boolean(editing)} required onChange={(event) => setName(event.target.value)} />
         </label>
-        <label className="text-sm">Tipe penjamin
+        <label className="text-sm">{config.classification}
           <input className={control + ' mt-1 block w-full'} value={type} maxLength={120}
             disabled={saving} required onChange={(event) => setType(event.target.value)} />
         </label>
@@ -104,7 +113,7 @@ export default function PayerReference({ client, workspace }: { client: Supabase
       {saveError && <p role="alert" className="text-red-800">{saveError}</p>}
     </form>
     <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
-      <label className="text-sm">Cari referensi penjamin
+      <label className="text-sm">Cari referensi {config.label}
         <input type="search" className={control + ' mt-1 block'} value={draft} maxLength={250}
           onChange={(event) => setDraft(event.target.value)} />
       </label>
@@ -113,7 +122,7 @@ export default function PayerReference({ client, workspace }: { client: Supabase
     {loading && <p role="status">Memuat referensi…</p>}
     {listError && <div role="alert"><p>Referensi gagal dimuat.</p>
       <button className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button></div>}
-    {!loading && !listError && rows.length === 0 && <p>Tidak ada referensi penjamin.</p>}
+    {!loading && !listError && rows.length === 0 && <p>Tidak ada referensi {config.label}.</p>}
     {rows.length > 0 && <ul className="divide-y rounded-lg border border-slate-200">
       {rows.slice(0, pageSize).map((item) => <li key={item.payer_key} className="flex items-center justify-between gap-3 p-3">
         <div className="min-w-0 break-words"><p className="font-medium">{item.payer_name}</p>
