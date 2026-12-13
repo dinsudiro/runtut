@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+type PicReference = { name_key: string; pic_name: string | null };
+const typeKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
 type Reference = { payer_key: string; payer_name: string; payer_type: string | number | null };
 const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 25;
@@ -8,8 +11,6 @@ const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'ID
 const settings = {
   payer: { table: 'hospitalops_payer_references', key: 'payer_key', name: 'payer_name', value: 'payer_type',
     label: 'penjamin', classification: 'Tipe Penjamin' },
-  pic: { table: 'hospitalops_payer_type_pic_references', key: 'name_key', name: 'payer_type', value: 'pic_name',
-    label: 'tipe penjamin', classification: 'PIC Utama' },
   sample: { table: 'hospitalops_referral_sample_references', key: 'name_key', name: 'sample_name', value: 'unit_price',
     label: 'sample rujukan', classification: 'Tarif rujukan (Rp)' },
   procedure: { table: 'hospitalops_procedure_references', key: 'name_key', name: 'procedure_name', value: 'care_category',
@@ -30,6 +31,9 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
   const [editing, setEditing] = useState<Reference | null>(null);
   const [name, setName] = useState('');
   const [type, setType] = useState('');
+  const [picDraft, setPicDraft] = useState<string | null>(null);
+  const [picByType, setPicByType] = useState<Map<string, string | null> | null>(null);
+  const [picError, setPicError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -60,10 +64,35 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     return () => abort.abort();
   }, [client, workspace, search, page, refresh, config]);
 
+  useEffect(() => {
+    if (kind !== 'payer') return;
+    const abort = new AbortController();
+    setPicByType(null);
+    setPicError(false);
+    void (async () => {
+      try {
+        const map = new Map<string, string | null>();
+        for (let start = 0; !abort.signal.aborted; start += 500) {
+          const { data, error } = await client.from('hospitalops_payer_type_pic_references')
+            .select('name_key,pic_name').eq('workspace_id', workspace).order('name_key')
+            .range(start, start + 499).returns<PicReference[]>().abortSignal(abort.signal);
+          if (error || !data) throw error ?? new Error('Missing PIC references');
+          for (const entry of data) map.set(entry.name_key, entry.pic_name);
+          if (data.length < 500) break;
+        }
+        if (!abort.signal.aborted) setPicByType(map);
+      } catch {
+        if (!abort.signal.aborted) setPicError(true);
+      }
+    })();
+    return () => abort.abort();
+  }, [client, workspace, kind, refresh]);
+
   function reset() {
     setEditing(null);
     setName('');
     setType('');
+    setPicDraft(null);
     setSaveError('');
   }
 
@@ -71,7 +100,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     event.preventDefault();
     const payerName = name.trim();
     const payerType = type.trim();
-    if (saving || !payerName || (kind !== 'pic' && !payerType)) return;
+    if (saving || !payerName || !payerType) return;
     if (kind === 'sample' && (!/^\d{1,10}(?:[.,]\d{1,2})?$/.test(payerType))) {
       setSaveError('Masukkan tarif rupiah tanpa pemisah ribuan, misalnya 150000.');
       return;
@@ -82,10 +111,16 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     setSaveError('');
     try {
       const table = client.from(config.table);
-      const request = editing
-        ? table.update({ [config.value]: mappedValue }).eq('workspace_id', workspace).eq(config.key, editing.payer_key)
-        : table.insert({ workspace_id: workspace, [config.name]: payerName, [config.value]: mappedValue });
-      const { data, error } = await request.select(config.key).single();
+      const { data, error } = kind === 'payer'
+        ? await client.rpc('hospitalops_save_payer_reference', {
+          target_workspace: workspace, current_payer_key: editing?.payer_key ?? null,
+          new_payer_name: payerName, new_payer_type: payerType,
+          change_pic: picDraft !== null, new_pic_name: picDraft,
+        })
+        : await (editing
+          ? table.update({ [config.value]: mappedValue }).eq('workspace_id', workspace).eq(config.key, editing.payer_key)
+          : table.insert({ workspace_id: workspace, [config.name]: payerName, [config.value]: mappedValue })
+        ).select(config.key).single();
       if (error || !data) {
         setSaveError(error?.code === '23505' ? 'Nama sudah terdaftar. Cari referensinya untuk mengubah nilai.' : 'Referensi gagal disimpan.');
         return;
@@ -110,11 +145,25 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
         </label>
         <label className="text-sm">{config.classification}
           <input className={control + ' mt-1 block w-full'} value={type} inputMode={kind === 'sample' ? 'decimal' : undefined} maxLength={120}
-            disabled={saving} required={kind !== 'pic'} onChange={(event) => setType(event.target.value)} />
+            disabled={saving} required onChange={(event) => {
+              if (typeKey(type) !== typeKey(event.target.value)) setPicDraft(null);
+              setType(event.target.value);
+            }} />
         </label>
+        {kind === 'payer' && <label className="text-sm">PIC Utama
+          <input className={control + ' mt-1 block w-full'} maxLength={120}
+            value={picDraft ?? picByType?.get(typeKey(type)) ?? ''}
+            disabled={saving || !type.trim() || !picByType}
+            onChange={(event) => setPicDraft(event.target.value)} />
+          <span className="mt-1 block text-xs text-slate-600">Berlaku untuk semua penjamin dengan tipe ini.</span>
+        </label>}
       </div>
+      {kind === 'payer' && picError && <div role="alert" className="text-sm">
+        <p>PIC Utama gagal dimuat.</p>
+        <button className={control} type="button" onClick={() => setRefresh((value) => value + 1)}>Muat ulang PIC</button>
+      </div>}
       <div className="flex gap-2">
-        <button className={control} type="submit" disabled={saving || !name.trim() || (kind !== 'pic' && !type.trim())}>
+        <button className={control} type="submit" disabled={saving || !name.trim() || !type.trim()}>
           {saving ? 'Menyimpan…' : 'Simpan referensi'}
         </button>
         {editing && <button className={control} type="button" disabled={saving} onClick={reset}>Batal</button>}
@@ -136,9 +185,11 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     {rows.length > 0 && <ul className="divide-y rounded-lg border border-slate-200">
       {rows.slice(0, pageSize).map((item) => <li key={item.payer_key} className="flex items-center justify-between gap-3 p-3">
         <div className="min-w-0 break-words"><p className="font-medium">{item.payer_name}</p>
-          <p className="text-sm text-slate-600">{kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan'}</p></div>
+          <p className="text-sm text-slate-600">{kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan'}</p>
+          {kind === 'payer' && picByType && <p className="text-sm text-slate-600">PIC Utama: {picByType.get(typeKey(String(item.payer_type ?? ''))) ?? 'Belum ditetapkan'}</p>}
+        </div>
         <button className={control} disabled={saving} aria-label={'Ubah ' + item.payer_name}
-          onClick={() => { setEditing(item); setName(item.payer_name); setType(String(item.payer_type ?? '')); setMessage(''); setSaveError(''); }}>Ubah</button>
+          onClick={() => { setEditing(item); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setMessage(''); setSaveError(''); }}>Ubah</button>
       </li>)}
     </ul>}
     {(page > 0 || rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman referensi">
