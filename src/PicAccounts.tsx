@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const picControl = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
@@ -48,6 +48,7 @@ const statusLabel: Record<RequestStatus, string> = {
 type UccRequest = { id: string; affiliate_name: string; requester_name: string; status: RequestStatus; reviewed_at?: string | null };
 type Claim = {
   status?: RequestStatus;
+  visit_id?: string;
   reviewed_at?: string | null;
   id: string;
   registration: string | null;
@@ -78,10 +79,9 @@ function ClaimDetails({ row }: { row: Claim }) {
     </div>)}
   </dl>;
 }
-export function PicClaims({ client, workspace, canManage }: Scope & { canManage: boolean }) {
+export function PicClaims({ client, workspace, canManage, onOpenVisit }: Scope & { canManage: boolean; onOpenVisit: (id: string) => void }) {
   const [uccRows, setUccRows] = useState<UccRequest[]>([]);
   const [view, setView] = useState<RequestStatus>('pending');
-  const [name, setName] = useState('');
   const [rows, setRows] = useState<Claim[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -105,23 +105,6 @@ export function PicClaims({ client, workspace, canManage }: Scope & { canManage:
     })();
     return () => abort.abort();
   }, [client, workspace, refresh, canManage, view]);
-  async function submitUcc(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || !name.trim()) return;
-    setBusy(true); setError(''); setMessage('');
-    try {
-      const response = await client.rpc('hospitalops_approval_requests', {
-        w: workspace, action: 'submit', new_name: name.trim(),
-      });
-      if (response.error) {
-        setError(response.error.code === '23505' ? 'Nama ini sudah terdaftar atau sedang diajukan.' : 'Pengajuan Teman UCC gagal dikirim.');
-        return;
-      }
-      setName(''); setMessage('Pengajuan Teman UCC dikirim ke Manager.');
-      setRefresh((value) => value + 1);
-    } catch { setError('Pengajuan Teman UCC gagal dikirim. Coba lagi.'); }
-    finally { setBusy(false); }
-  }
   async function review() {
     if (!decision || busy) return;
     setBusy(true); setError(''); setMessage('');
@@ -175,19 +158,16 @@ export function PicClaims({ client, workspace, canManage }: Scope & { canManage:
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
       {!rows && <button className={picControl} onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</button>}
     </div>}
-    {!canManage && <form className="space-y-2 rounded-lg border p-3" onSubmit={submitUcc}>
-      <label className="block text-sm">Nama Teman UCC
-        <input className={'mt-1 block w-full ' + picControl} value={name} onChange={(event) => setName(event.target.value)}
-          required maxLength={200} disabled={busy} />
-      </label>
-      <button className={picControl} disabled={busy || !name.trim()}>Ajukan Teman UCC</button>
-    </form>}
     {!rows && !error && <p role="status">Memuat pengajuan…</p>}
     {rows && <div className="space-y-4">
       <h3 className="font-semibold">Klaim PIC Kunjungan</h3>
       {rows.length === 0 ? <p className="text-sm">Belum ada klaim untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border">
         {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
-          <h4 className="break-words font-semibold">{row.patient_name ?? 'Nama pasien tidak tersedia'}</h4>
+          <h4 className="break-words font-semibold">{!canManage && row.status === 'approved' && row.visit_id
+            ? <button type="button" className="text-left text-emerald-900 underline" onClick={() => row.visit_id && onOpenVisit(row.visit_id)}>
+                {row.patient_name ?? 'Buka kunjungan'}
+              </button>
+            : row.patient_name ?? 'Nama pasien tidak tersedia'}</h4>
           <ClaimDetails row={row} />
           {canReview ? reviewControls(row.id, row.requester_name, 'pic') : decisionStatus(row.status, row.reviewed_at)}
         </li>)}

@@ -205,7 +205,8 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
         </select>
       </label>
       {ucc === 'yes' && <AffiliatePicker client={client} workspace={workspace}
-        selected={affiliate} onSelect={setAffiliate} disabled={pending} options={canManage ? undefined : staffAffiliates} />}
+        selected={affiliate} onSelect={setAffiliate} disabled={pending} options={canManage ? undefined : staffAffiliates}
+        requestVisit={!canManage && procedureStatus === 'ready' ? visit.id : undefined} />}
     </fieldset>
     {sample.error && <LoadError message="Sample Rujukan gagal diperiksa." retry={sample.retry} />}
     {sample.data && sample.data.status !== 'ineligible' && <div className="rounded-lg border border-slate-200 p-3 text-sm">
@@ -249,11 +250,11 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
   </form>;
 }
 
-function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
-  client: SupabaseClient; workspace: string; id: string; canEdit: boolean; onClose: () => void; onChange: () => void;
+function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startEditing = false }: {
+  client: SupabaseClient; workspace: string; id: string; canEdit: boolean; startEditing?: boolean; onClose: () => void; onChange: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const [saved, setSaved] = useState<Visit | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState(false);
@@ -262,6 +263,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
   }).returns<Visit>().abortSignal(signal), [client, workspace, id]);
   const { data: loaded, pending, error, retry } = useQuery(request);
   const data = saved ?? loaded;
+  const showEditor = editing && Boolean(data && (canEdit || data.can_edit_attribution));
   async function claim() {
     if (claiming || !data) return;
     setClaiming(true); setClaimError(false);
@@ -299,8 +301,8 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
       </div>
       {pending && <p role="status">Memuat detail…</p>}
       {error && <LoadError message="Detail kunjungan gagal dimuat." retry={retry} />}
-      {saved && !editing && <p role="status" className="mb-3 text-sm">Perubahan disimpan.</p>}
-      {data && !editing && <dl className="grid grid-cols-2 gap-4 text-sm">
+      {saved && !showEditor && <p role="status" className="mb-3 text-sm">Perubahan disimpan.</p>}
+      {data && !showEditor && <dl className="grid grid-cols-2 gap-4 text-sm">
         {fields.map(([label, value]) => <div key={label}>
           <dt className="text-slate-600">{label}</dt><dd className="break-words font-medium">{value ?? '—'}</dd>
         </div>)}
@@ -313,12 +315,12 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
           </dd>
         </div> : null}
       </dl>}
-      {data && (canEdit || data.can_edit_attribution) && !pending && (editing
+      {data && (canEdit || data.can_edit_attribution) && !pending && (showEditor
         ? <EditVisit client={client} workspace={workspace} visit={data} canManage={canEdit} onCancel={() => setEditing(false)}
             onSaved={(visit) => { setSaved(visit); setEditing(false); onChange(); }}
             onConflict={() => { setSaved(null); setEditing(false); retry(); onChange(); }} />
         : <button className={control + ' mt-4'} onClick={() => setEditing(true)}>Edit kunjungan</button>)}
-      {data && !canEdit && !editing && <div className="mt-3 space-y-2 text-sm">
+      {data && !canEdit && !showEditor && <div className="mt-3 space-y-2 text-sm">
         {data.my_pic_claim === 'pending' && <p role="status">Klaim PIC menunggu ACC Manager.</p>}
         {data.my_pic_claim === 'rejected' && <p>Klaim PIC terakhir ditolak.</p>}
         {data.my_pic_claim === 'approved' && <p>Klaim PIC terakhir disetujui.</p>}
@@ -453,6 +455,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
   const [showReference, setShowReference] = useState(false);
   const [showClaims, setShowClaims] = useState(false);
+  const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
   const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc'>('payer');
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
     .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
@@ -479,11 +482,12 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
     </div>
     <label className="flex flex-wrap items-center gap-2 text-sm">
       Workspace
-      <select className={control} value={workspace.id} onChange={(event) => choose(event.target.value)}>
+      <select className={control} value={workspace.id} onChange={(event) => { setApprovalVisit(null); choose(event.target.value); }}>
         {data?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
       </select>
     </label>
-    {claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit} /> : referenceOpen
+    {claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
+      onOpenVisit={setApprovalVisit} /> : referenceOpen
       ? <>
         <nav aria-label="Jenis referensi" className="flex flex-wrap gap-2">
           <button className={control} aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
@@ -496,5 +500,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
           : <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />}
       </>
       : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
+    {claimsOpen && approvalVisit && <VisitDetail key={approvalVisit} client={client} workspace={workspace.id}
+      id={approvalVisit} canEdit={canEdit} startEditing onClose={() => setApprovalVisit(null)} onChange={() => {}} />}
   </section>;
 }

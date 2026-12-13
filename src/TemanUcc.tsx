@@ -35,8 +35,8 @@ function useAffiliateSearch({ client, workspace }: Scope, query: string, page: n
   return { pending: enabled && !current, error: current && response.error, rows: current ? response.rows : [] };
 }
 
-export function AffiliatePicker({ client, workspace, selected, onSelect, disabled, options }: Scope & {
-  selected: Affiliate | null; onSelect: (item: Affiliate | null) => void; disabled: boolean; options?: Affiliate[];
+export function AffiliatePicker({ client, workspace, selected, onSelect, disabled, options, requestVisit }: Scope & {
+  selected: Affiliate | null; onSelect: (item: Affiliate | null) => void; disabled: boolean; options?: Affiliate[]; requestVisit?: string;
 }) {
   const [query, setQuery] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -46,6 +46,22 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
     ? options.filter((item) => item.affiliate_name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, pageSize + 1)
     : [] } : remote;
 
+  const [submitting, setSubmitting] = useState(false);
+  const [requestStatus, setRequestStatus] = useState('');
+  async function submitName() {
+    if (!requestVisit || !query.trim() || submitting) return;
+    setSubmitting(true); setRequestStatus('');
+    try {
+      const response = await client.rpc('hospitalops_submit_visit_ucc', {
+        w: workspace, visit_id: requestVisit, new_name: query.trim(),
+      });
+      setRequestStatus(response.error
+        ? response.error.code === '23505' ? 'Nama ini sudah terdaftar atau sedang diajukan.' : 'Pengajuan gagal dikirim.'
+        : 'Pengajuan dikirim ke Manager.');
+    } catch { setRequestStatus('Pengajuan gagal dikirim. Coba lagi.'); }
+    finally { setSubmitting(false); }
+  }
+
   if (selected) return <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
     <span>Teman UCC: <strong>{selected.affiliate_name}</strong></span>
     <button type="button" className={control} disabled={disabled} onClick={() => { setQuery(''); onSelect(null); }}>Ganti affiliator</button>
@@ -54,15 +70,20 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
   return <div className="space-y-2">
     <label className="block text-sm">Cari nama Teman UCC
       <input type="search" className={control + ' mt-1 block w-full'} value={query}
-        placeholder="Ketik nama affiliator" maxLength={200} disabled={disabled}
-        onChange={(event) => setQuery(event.target.value)} />
+        placeholder="Ketik nama affiliator" maxLength={200} disabled={disabled || submitting}
+        onChange={(event) => { setQuery(event.target.value); setRequestStatus(''); }} />
     </label>
     {result.pending && <p role="status" className="text-sm">Mencari Teman UCC…</p>}
     {result.error && <div role="alert" className="text-sm">
       <p>Pencarian gagal.</p>
       <button type="button" className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button>
     </div>}
-    {searching && !result.pending && !result.error && result.rows.length === 0 && <p className="text-sm">Nama tidak ditemukan.</p>}
+    {searching && !result.pending && !result.error && result.rows.length === 0 && <div className="space-y-2 text-sm">
+      <p>Nama tidak ditemukan.</p>
+      {requestVisit && <button type="button" className={control} disabled={disabled || submitting || requestStatus === 'Pengajuan dikirim ke Manager.'}
+        onClick={submitName}>{submitting ? 'Mengajukan…' : 'Ajukan Teman UCC'}</button>}
+    </div>}
+    {requestStatus && <p className="text-sm" role="status">{requestStatus}</p>}
     {result.rows.length > 0 && <ul aria-label="Hasil pencarian Teman UCC" className="max-h-48 divide-y overflow-y-auto rounded border">
       {result.rows.slice(0, pageSize).map((item) => <li key={item.id}>
         <button type="button" className="min-h-10 w-full break-words px-3 py-2 text-left text-sm hover:bg-slate-100"
