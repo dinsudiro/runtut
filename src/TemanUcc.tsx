@@ -48,23 +48,51 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
 
   const [submitting, setSubmitting] = useState(false);
   const [requestStatus, setRequestStatus] = useState('');
+  const [pendingName, setPendingName] = useState<string | null | undefined>();
+  const [requestRetry, setRequestRetry] = useState(0);
+  const [requestError, setRequestError] = useState(false);
+  useEffect(() => {
+    if (!requestVisit) return;
+    const abort = new AbortController();
+    setPendingName(undefined);
+    setRequestError(false);
+    void (async () => {
+      try {
+        const { data, error } = await client.rpc('hospitalops_submit_visit_ucc', {
+          w: workspace, visit_id: requestVisit, new_name: null,
+        }).returns<{ pending_name: string | null }>().abortSignal(abort.signal);
+        if (error || !data) throw error;
+        if (!abort.signal.aborted) setPendingName(data.pending_name);
+      } catch {
+        if (!abort.signal.aborted) setRequestError(true);
+      }
+    })();
+    return () => abort.abort();
+  }, [client, workspace, requestVisit, requestRetry]);
   async function submitName() {
-    if (!requestVisit || !query.trim() || submitting) return;
+    if (!requestVisit || !query.trim() || submitting || pendingName !== null) return;
     setSubmitting(true); setRequestStatus('');
     try {
       const response = await client.rpc('hospitalops_submit_visit_ucc', {
         w: workspace, visit_id: requestVisit, new_name: query.trim(),
       });
+      if (!response.error) setPendingName(query.trim());
+      if (response.error?.code === 'PT409') setRequestRetry((value) => value + 1);
       setRequestStatus(response.error
-        ? response.error.code === '23505' ? 'Nama ini sudah terdaftar atau sedang diajukan.' : 'Pengajuan gagal dikirim.'
-        : 'Pengajuan dikirim ke Manager.');
+        ? response.error.code === 'PT409' ? '' : response.error.code === '23505' ? 'Nama ini sudah terdaftar atau sedang diajukan.' : 'Pengajuan gagal dikirim.'
+        : '');
     } catch { setRequestStatus('Pengajuan gagal dikirim. Coba lagi.'); }
     finally { setSubmitting(false); }
   }
 
+  const pendingNotice = pendingName && <p className="text-sm" role="status">
+    Nama Teman UCC <strong>{pendingName}</strong> sudah diajukan dan menunggu approval Manager.
+  </p>;
+
   if (selected) return <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
     <span>Teman UCC: <strong>{selected.affiliate_name}</strong></span>
     <button type="button" className={control} disabled={disabled} onClick={() => { setQuery(''); onSelect(null); }}>Ganti affiliator</button>
+    {pendingNotice}
   </div>;
 
   return <div className="space-y-2">
@@ -73,6 +101,10 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
         placeholder="Ketik nama affiliator" maxLength={200} disabled={disabled || submitting}
         onChange={(event) => { setQuery(event.target.value); setRequestStatus(''); }} />
     </label>
+    {pendingNotice}
+    {requestError && <p className="text-sm" role="alert">Status pengajuan gagal dimuat.{' '}
+      <button type="button" className={control} onClick={() => setRequestRetry((value) => value + 1)}>Coba lagi</button>
+    </p>}
     {result.pending && <p role="status" className="text-sm">Mencari Teman UCC…</p>}
     {result.error && <div role="alert" className="text-sm">
       <p>Pencarian gagal.</p>
@@ -80,7 +112,7 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
     </div>}
     {searching && !result.pending && !result.error && result.rows.length === 0 && <div className="space-y-2 text-sm">
       <p>Nama tidak ditemukan.</p>
-      {requestVisit && <button type="button" className={control} disabled={disabled || submitting || requestStatus === 'Pengajuan dikirim ke Manager.'}
+      {requestVisit && pendingName === null && <button type="button" className={control} disabled={disabled || submitting}
         onClick={submitName}>{submitting ? 'Mengajukan…' : 'Ajukan Teman UCC'}</button>}
     </div>}
     {requestStatus && <p className="text-sm" role="status">{requestStatus}</p>}
