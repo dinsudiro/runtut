@@ -304,18 +304,20 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
         {fields.map(([label, value]) => <div key={label}>
           <dt className="text-slate-600">{label}</dt><dd className="break-words font-medium">{value ?? '—'}</dd>
         </div>)}
+        {data.procedures?.length ? <div className="col-span-2">
+          <dt className="text-slate-600">Tindakan dan Kategori Perawatan</dt>
+          <dd className="break-words font-medium">
+            <ul className="space-y-1">
+              {data.procedures.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
+            </ul>
+          </dd>
+        </div> : null}
       </dl>}
       {data && (canEdit || data.can_edit_attribution) && !pending && (editing
         ? <EditVisit client={client} workspace={workspace} visit={data} canManage={canEdit} onCancel={() => setEditing(false)}
             onSaved={(visit) => { setSaved(visit); setEditing(false); onChange(); }}
             onConflict={() => { setSaved(null); setEditing(false); retry(); onChange(); }} />
         : <button className={control + ' mt-4'} onClick={() => setEditing(true)}>Edit kunjungan</button>)}
-      {data && !editing && Boolean(data.procedures?.length) && <div className="mt-4 text-sm">
-        <h3 className="font-semibold">Tindakan dan Kategori Perawatan</h3>
-        <ul className="mt-2 space-y-1">
-          {data.procedures?.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
-        </ul>
-      </div>}
       {data && !canEdit && !editing && <div className="mt-3 space-y-2 text-sm">
         {data.my_pic_claim === 'pending' && <p role="status">Klaim PIC menunggu ACC Manager.</p>}
         {data.my_pic_claim === 'rejected' && <p>Klaim PIC terakhir ditolak.</p>}
