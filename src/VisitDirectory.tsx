@@ -5,11 +5,14 @@ import PayerReference from './PayerReference';
 import { PicAccountSelect, PicClaims } from './PicAccounts';
 import TemanUcc, { AffiliatePicker, type Affiliate } from './TemanUcc';
 
+import TouchpointSetup, { TouchpointPicker, touchpointLabel, type Touchpoint } from './Touchpoints';
+
 type Workspace = { id: string; name: string };
 type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
 type Procedure = { id: string; procedure_name: string; care_category: string };
 type SampleMatch = { status: 'matched' | 'unmapped' | 'ambiguous' | 'ineligible'; name: string | null };
 type Visit = {
+  touchpoint?: Touchpoint | null;
   sample_referral_match?: SampleMatch;
   procedures?: Procedure[];
   revision: number;
@@ -153,7 +156,7 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
     setPending(true);
     setError('');
     try {
-      const { data, error } = await client.rpc('hospitalops_patient_visit_update_account', {
+      const { data, error } = await client.rpc('hospitalops_patient_visit_update_touchpoint', {
         target_workspace: workspace, target_visit_id: visit.id, expected_revision: visit.revision,
         new_unit: value('unit'), new_payer_name: value('payer'),
         new_admitted_on: admitted, new_discharged_on: discharged,
@@ -162,6 +165,7 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
         new_pic_user_id: pic && pic !== 'legacy' ? pic : null,
         new_ucc_referred: ucc === '' ? null : ucc === 'yes',
         new_ucc_affiliate_id: ucc === 'yes' ? affiliate?.id : null,
+        new_touchpoint_id: value('touchpoint'), keep_touchpoint: !fields.has('touchpoint'),
       }).returns<Visit>();
       if (error?.code === 'PT409') {
         setConflict(true);
@@ -194,6 +198,7 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
     {canManage && <PicAccountSelect client={client} workspace={workspace} label="PIC Kunjungan"
       value={pic} legacyName={visit.pic_user_id ? null : visit.pic_override} emptyLabel="Ikuti PIC otomatis"
       disabled={pending} onChange={setPic} />}
+    <TouchpointPicker client={client} workspace={workspace} selected={visit.touchpoint} disabled={pending} />
     <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
       <legend className="px-1 text-sm font-semibold">Teman UCC</legend>
       <label className="block text-sm">Pasien dari Teman UCC
@@ -288,6 +293,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
     ['Teman UCC', data.ucc_referred === true ? data.ucc_affiliate_name : data.ucc_referred === false ? 'Bukan' : 'Belum ditentukan'],
     ['PIC Kunjungan', data.pic_assignment?.name ?? data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
     ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
+    ['Touch Point Pertama', data.touchpoint ? touchpointLabel(data.touchpoint) : 'Belum ditentukan'],
     ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
     ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
       ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
@@ -456,7 +462,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [showReference, setShowReference] = useState(false);
   const [showClaims, setShowClaims] = useState(false);
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
-  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc'>('payer');
+  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc' | 'touchpoint'>('payer');
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
     .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
@@ -494,8 +500,12 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
           <button className={control} aria-pressed={referenceKind === 'procedure'} onClick={() => setReferenceKind('procedure')}>Tindakan</button>
           <button className={control} aria-pressed={referenceKind === 'sample'} onClick={() => setReferenceKind('sample')}>Sample Rujukan</button>
           <button className={control} aria-pressed={referenceKind === 'ucc'} onClick={() => setReferenceKind('ucc')}>Teman UCC</button>
+          <button className={control} aria-pressed={referenceKind === 'touchpoint'}
+            onClick={() => setReferenceKind('touchpoint')}>Campaign &amp; Event</button>
         </nav>
-        {referenceKind === 'ucc'
+        {referenceKind === 'touchpoint'
+          ? <TouchpointSetup key={workspace.id} client={client} workspace={workspace.id} />
+          : referenceKind === 'ucc'
           ? <TemanUcc key={workspace.id} client={client} workspace={workspace.id} />
           : <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />}
       </>
