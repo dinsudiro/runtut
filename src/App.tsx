@@ -61,7 +61,7 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
     <>
       {session ? (
         <div className="space-y-5">
-          <p>Masuk sebagai <strong className="break-all">{session.user.email}</strong></p>
+          <p>Masuk sebagai <strong className="break-all">{session.user.user_metadata?.full_name || session.user.email}</strong></p>
           <button className={button} type="button" onClick={signOut} disabled={pending}>
             {pending ? 'Keluar…' : 'Keluar'}
           </button>

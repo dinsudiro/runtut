@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { PicAccountSelect } from './PicAccounts';
 
-export type Affiliate = { id: string; affiliate_name: string; pic_name?: string | null };
+export type Affiliate = { id: string; affiliate_name: string; pic_name?: string | null; pic_user_id?: string | null };
 type Scope = { client: SupabaseClient; workspace: string };
 const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 20;
@@ -18,7 +19,7 @@ function useAffiliateSearch({ client, workspace }: Scope, query: string, page: n
       void (async () => {
         try {
           let request = client.from('hospitalops_ucc_affiliates')
-            .select('id,affiliate_name,pic_name').eq('workspace_id', workspace);
+            .select('id,affiliate_name,pic_name,pic_user_id').eq('workspace_id', workspace);
           if (term) request = request.ilike('name_key', '%' + term.replace(/[\\%_]/g, '\\$&') + '%');
           const { data, error } = await request.order('name_key')
             .range(page * pageSize, (page + 1) * pageSize).returns<Affiliate[]>().abortSignal(abort.signal);
@@ -34,13 +35,16 @@ function useAffiliateSearch({ client, workspace }: Scope, query: string, page: n
   return { pending: enabled && !current, error: current && response.error, rows: current ? response.rows : [] };
 }
 
-export function AffiliatePicker({ client, workspace, selected, onSelect, disabled }: Scope & {
-  selected: Affiliate | null; onSelect: (item: Affiliate | null) => void; disabled: boolean;
+export function AffiliatePicker({ client, workspace, selected, onSelect, disabled, options }: Scope & {
+  selected: Affiliate | null; onSelect: (item: Affiliate | null) => void; disabled: boolean; options?: Affiliate[];
 }) {
   const [query, setQuery] = useState('');
   const [refresh, setRefresh] = useState(0);
   const searching = !selected && Boolean(query.trim());
-  const result = useAffiliateSearch({ client, workspace }, query, 0, refresh, searching);
+  const remote = useAffiliateSearch({ client, workspace }, query, 0, refresh, searching && !options);
+  const result = options ? { pending: false, error: false, rows: searching
+    ? options.filter((item) => item.affiliate_name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, pageSize + 1)
+    : [] } : remote;
 
   if (selected) return <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
     <span>Teman UCC: <strong>{selected.affiliate_name}</strong></span>
@@ -72,6 +76,7 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
 export default function TemanUcc({ client, workspace }: Scope) {
   const [name, setName] = useState('');
   const [pic, setPic] = useState('');
+  const [picChanged, setPicChanged] = useState(false);
   const [editing, setEditing] = useState<Affiliate | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
@@ -85,7 +90,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
   useEffect(() => { if (editing) nameInput.current?.focus(); }, [editing]);
 
   function reset() {
-    setEditing(null); setName(''); setPic('');
+    setEditing(null); setName(''); setPic(''); setPicChanged(false);
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -93,9 +98,9 @@ export default function TemanUcc({ client, workspace }: Scope) {
     if (busy || !name.trim()) return;
     setBusy(true); setStatus(''); setError('');
     try {
-      const response = await client.rpc('hospitalops_save_ucc_affiliate', {
-        target_workspace: workspace, target_affiliate: editing?.id ?? null,
-        new_name: name.trim(), new_pic: pic.trim() || null,
+      const response = await client.rpc('hospitalops_save_ucc_pic_account', {
+        w: workspace, affiliate: editing?.id ?? null,
+        affiliate_name: name.trim(), change_pic: picChanged && pic !== 'legacy', pic_account: pic && pic !== 'legacy' ? pic : null,
       });
       if (response.error || !response.data) {
         setError(response.error?.code === '23505' ? 'Nama Teman UCC sudah terdaftar.' : 'Teman UCC gagal disimpan.');
@@ -114,10 +119,9 @@ export default function TemanUcc({ client, workspace }: Scope) {
         <input ref={nameInput} className={control + ' mt-1 block w-full'} value={name} maxLength={200}
           required disabled={busy} onChange={(event) => setName(event.target.value)} />
       </label>
-      <label className="block text-sm">Nama PIC
-        <input className={control + ' mt-1 block w-full'} value={pic} maxLength={120}
-          disabled={busy} onChange={(event) => setPic(event.target.value)} />
-      </label>
+      <PicAccountSelect client={client} workspace={workspace} label="Nama PIC"
+        value={pic} legacyName={editing?.pic_user_id ? null : editing?.pic_name} disabled={busy}
+        emptyLabel="Belum ditetapkan" onChange={(value) => { setPic(value); setPicChanged(true); }} />
       <div className="flex flex-wrap gap-2">
         <button className={control} disabled={busy || !name.trim()}>
           {busy ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Daftarkan Teman UCC'}
@@ -142,7 +146,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
           <p className="text-sm text-slate-600">PIC: {item.pic_name ?? 'Belum ditetapkan'}</p>
         </div>
         <button type="button" className={control} disabled={busy} aria-label={'Ubah ' + item.affiliate_name}
-          onClick={() => { setEditing(item); setName(item.affiliate_name); setPic(item.pic_name ?? ''); setStatus(''); setError(''); }}>Ubah</button>
+          onClick={() => { setEditing(item); setName(item.affiliate_name); setPic(item.pic_user_id ?? (item.pic_name ? 'legacy' : '')); setPicChanged(false); setStatus(''); setError(''); }}>Ubah</button>
       </li>)}
     </ul>}
     {(page > 0 || result.rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman Teman UCC">
