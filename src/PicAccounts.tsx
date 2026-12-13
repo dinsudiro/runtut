@@ -45,7 +45,7 @@ type RequestStatus = 'pending' | 'approved' | 'rejected';
 const statusLabel: Record<RequestStatus, string> = {
   pending: 'Menunggu ACC', approved: 'Disetujui', rejected: 'Ditolak',
 };
-type UccRequest = { id: string; affiliate_name: string; requester_name: string; status: RequestStatus; reviewed_at?: string | null };
+type UccRequest = Claim & { affiliate_name: string; status: RequestStatus };
 type Claim = {
   status?: RequestStatus;
   visit_id?: string;
@@ -176,7 +176,13 @@ export function PicClaims({ client, workspace, canManage, onOpenVisit }: Scope &
       {uccRows.length === 0 ? <p className="text-sm">Belum ada pengajuan untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border">
         {uccRows.map((row) => <li key={row.id} className="space-y-2 p-3">
           <h4 className="break-words font-semibold">{row.affiliate_name}</h4>
-          <p className="break-words text-sm">Pengaju {row.requester_name}</p>
+          {row.visit_id ? <>
+            <p className="break-words text-sm font-medium">{row.patient_name ?? 'Nama pasien tidak tersedia'}</p>
+            <ClaimDetails row={row} />
+          </> : <div className="text-sm">
+            <p className="break-words">Pengaju {row.requester_name}</p>
+            <p className="text-slate-600">Kunjungan tidak tercatat pada pengajuan ini.</p>
+          </div>}
           {canReview ? reviewControls(row.id, row.affiliate_name, 'ucc') : decisionStatus(row.status, row.reviewed_at)}
         </li>)}
       </ul>}
