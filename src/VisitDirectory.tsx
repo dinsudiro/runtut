@@ -2,15 +2,14 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js';
 import SimrsImport from './SimrsImport';
 import PayerReference from './PayerReference';
-import ReferralSampleFields, { isValidSample, type SampleSelection, type SavedSample } from './ReferralSampleFields';
 
 type Workspace = { id: string; name: string };
 type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
 type Procedure = { id: string; procedure_name: string; care_category: string };
+type SampleMatch = { status: 'matched' | 'unmapped' | 'ambiguous' | 'ineligible'; name: string | null };
 type Visit = {
+  sample_referral_match?: SampleMatch;
   procedures?: Procedure[];
-  referral_samples?: SavedSample[];
-  referral_revenue?: number | null;
   revision: number;
   id: string;
   patient_name: string;
@@ -62,6 +61,12 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
   </div>;
 }
 
+function sampleMatchLabel(match: SampleMatch) {
+  if (match.status === 'matched') return match.name;
+  if (match.status === 'ambiguous') return 'Lebih dari satu referensi memiliki tarif ini';
+  return 'Belum terpetakan';
+}
+
 function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: {
   client: SupabaseClient; workspace: string; visit: Visit;
   onCancel: () => void; onSaved: (visit: Visit) => void; onConflict: () => void;
@@ -69,26 +74,16 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
-  const [payerInput, setPayerInput] = useState(visit.payer_name ?? '');
-  const [samples, setSamples] = useState<SampleSelection[]>(() =>
-    visit.referral_samples?.map(({ id, quantity }) => ({ id, quantity })) ?? []);
-  const normalizePayer = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
-  const payerKey = normalizePayer(payerInput);
-  const originalPayerKey = normalizePayer(visit.payer_name ?? '');
-  const payerRequest = useCallback(async (signal: AbortSignal) => {
-    if (payerKey === originalPayerKey || !payerKey) {
-      return { error: null, data: { key: payerKey, eligible: Boolean(payerKey) &&
-        visit.payer_type?.trim().replace(/\s+/g, ' ').toLowerCase() === 'mitra rumah sakit' } };
+  const [payerName, setPayerName] = useState(visit.payer_name ?? '');
+  const previewRequest = useCallback((signal: AbortSignal) => {
+    if (payerName.trim() === (visit.payer_name ?? '').trim()) {
+      return Promise.resolve({ data: visit.sample_referral_match ?? null, error: null });
     }
-    const { data, error } = await client.from('hospitalops_payer_references')
-      .select('payer_type').eq('workspace_id', workspace).eq('payer_key', payerKey)
-      .returns<{ payer_type: string }[]>().abortSignal(signal);
-    return { error, data: { key: payerKey, eligible:
-      data?.[0]?.payer_type.trim().replace(/\s+/g, ' ').toLowerCase() === 'mitra rumah sakit' } };
-  }, [client, workspace, payerKey, originalPayerKey, visit.payer_type]);
-  const payerStatus = useQuery(payerRequest);
-  const payerReady = !payerStatus.pending && !payerStatus.error && payerStatus.data?.key === payerKey;
-  const canUseSamples = payerReady && Boolean(payerStatus.data?.eligible);
+    return client.rpc('hospitalops_referral_sample_preview', {
+      target_workspace: workspace, payer_name: payerName.trim(), amount: visit.revenue,
+    }).returns<SampleMatch>().abortSignal(signal);
+  }, [client, workspace, payerName, visit.payer_name, visit.revenue, visit.sample_referral_match]);
+  const sample = useQuery(previewRequest);
   const [selected, setSelected] = useState(() => visit.procedures?.map(({ id }) => id) ?? []);
   const [choices, setChoices] = useState(visit.procedures ?? []);
   const [procedureStatus, setProcedureStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -118,7 +113,7 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current || conflict || !payerReady || (canUseSamples && samples.some((sample) => !isValidSample(sample)))) return;
+    if (inFlight.current || conflict) return;
     const fields = new FormData(event.currentTarget);
     const value = (name: string) => String(fields.get(name) ?? '').trim() || null;
     const admitted = value('admitted');
@@ -131,12 +126,11 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     setPending(true);
     setError('');
     try {
-      const { data, error } = await client.rpc('hospitalops_patient_visit_update_v3', {
+      const { data, error } = await client.rpc('hospitalops_patient_visit_update_v2', {
         target_workspace: workspace, target_visit_id: visit.id, expected_revision: visit.revision,
         new_unit: value('unit'), new_payer_name: value('payer'),
         new_admitted_on: admitted, new_discharged_on: discharged,
         new_procedure_ids: selected.filter(Boolean),
-        new_samples: canUseSamples ? samples : [],
       }).returns<Visit>();
       if (error?.code === 'PT409') {
         setConflict(true);
@@ -163,9 +157,14 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     {fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
       {label}
       <input name={name ?? undefined} type={type ?? undefined} maxLength={120} defaultValue={value ?? ''}
-        onChange={name === 'payer' ? (event) => setPayerInput(event.target.value) : undefined}
+        onChange={name === 'payer' ? (event) => setPayerName(event.target.value) : undefined}
         disabled={pending} className={control + ' mt-1 block w-full'} />
     </label>)}
+    {sample.error && <LoadError message="Sample Rujukan gagal diperiksa." retry={sample.retry} />}
+    {sample.data && sample.data.status !== 'ineligible' && <div className="rounded-lg border border-slate-200 p-3 text-sm">
+      <p>Sample Rujukan</p>
+      <p className="font-semibold">{sampleMatchLabel(sample.data)}</p>
+    </div>}
     <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
       <legend className="px-1 text-sm font-semibold">Tindakan</legend>
       {procedureStatus === 'loading' && <p role="status" className="text-sm">Memuat referensi tindakan…</p>}
@@ -194,17 +193,11 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
         disabled={pending || procedureStatus !== 'ready' || selected.length >= Math.min(50, choices.length) || selected.includes('')}
         onClick={() => setSelected([...selected, ''])}>Tambah tindakan</button>
     </fieldset>
-    {payerStatus.error && <LoadError message="Tipe penjamin gagal diperiksa." retry={payerStatus.retry} />}
-    {!payerReady && !payerStatus.error && <p role="status" className="text-sm">Memeriksa tipe penjamin…</p>}
-    {canUseSamples && <ReferralSampleFields client={client} workspace={workspace} rows={samples}
-      snapshots={visit.referral_samples ?? []} disabled={pending} onChange={setSamples} />}
-    {payerReady && !canUseSamples && Boolean(visit.referral_samples?.length) &&
-      <p className="text-sm">Perubahan penjamin ini akan menghapus sampel rujukan dari kunjungan saat disimpan.</p>}
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={control} disabled={pending} onClick={onCancel}>Batal</button>
       {conflict ? <button type="button" className={control} onClick={onConflict}>Muat versi terbaru</button>
-        : <button type="submit" className={control} disabled={pending || !payerReady || (canUseSamples && samples.some((sample) => !isValidSample(sample)))}>{pending ? 'Menyimpan…' : 'Simpan'}</button>}
+        : <button type="submit" className={control} disabled={pending}>{pending ? 'Menyimpan…' : 'Simpan'}</button>}
     </div>
   </form>;
 }
@@ -229,8 +222,9 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
     ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
     ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
     ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
-    ['Pendapatan', (data.referral_revenue ?? data.revenue) === null ? null : money.format(data.referral_revenue ?? data.revenue ?? 0)],
-    ...(data.referral_revenue == null ? [] : [['Pendapatan SIMRS', data.revenue === null ? null : money.format(data.revenue)]]),
+    ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
+    ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
+      ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
   ] : [];
   return (
     <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); onClose(); }}
@@ -256,14 +250,6 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
         <h3 className="font-semibold">Tindakan dan Kategori Perawatan</h3>
         <ul className="mt-2 space-y-1">
           {data.procedures?.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
-        </ul>
-      </div>}
-      {data && !editing && data.referral_revenue != null && <div className="mt-4 text-sm">
-        <h3 className="font-semibold">Sample Rujukan</h3>
-        <ul className="mt-2 space-y-1">
-          {data.referral_samples?.map((item) => <li key={item.id}>
-            {item.sample_name} · {item.quantity} × {money.format(item.unit_price)}
-          </li>)}
         </ul>
       </div>}
     </dialog>

@@ -9,7 +9,7 @@ const settings = {
   payer: { table: 'hospitalops_payer_references', key: 'payer_key', name: 'payer_name', value: 'payer_type',
     label: 'penjamin', classification: 'Tipe Penjamin' },
   sample: { table: 'hospitalops_referral_sample_references', key: 'name_key', name: 'sample_name', value: 'unit_price',
-    label: 'sample rujukan', classification: 'Tarif per sampel (Rp)' },
+    label: 'sample rujukan', classification: 'Tarif rujukan (Rp)' },
   procedure: { table: 'hospitalops_procedure_references', key: 'name_key', name: 'procedure_name', value: 'care_category',
     label: 'tindakan', classification: 'Kategori Perawatan' },
 } as const;
