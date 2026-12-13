@@ -1,3 +1,4 @@
+import PayerCrm from './PayerCrm';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import SimrsImport from './SimrsImport';
@@ -461,6 +462,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
   const [showReference, setShowReference] = useState(false);
   const [showClaims, setShowClaims] = useState(false);
+  const [showCrm, setShowCrm] = useState(false);
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
   const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc' | 'touchpoint'>('payer');
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
@@ -476,13 +478,16 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const claimsOpen = showClaims;
   return <section className="space-y-4 border-t border-slate-200 pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-semibold">{claimsOpen ? 'Approval' : referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
+      <h2 className="text-xl font-semibold">{showCrm ? 'CRM Penjamin' : claimsOpen ? 'Approval' : referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
       <div className="flex flex-wrap gap-2">
-        {canEdit && <button className={control} onClick={() => { setShowClaims(false); setShowReference(!showReference); }}>
+        {canEdit && <button className={control} onClick={() => { setShowClaims(false); setShowCrm(false); setShowReference(!showReference); }}>
           {referenceOpen ? 'Kembali ke Kunjungan' : 'Setup Referensi'}
         </button>}
-        <button className={control} onClick={() => { setShowReference(false); setShowClaims(!showClaims); }}>
+        <button className={control} onClick={() => { setShowReference(false); setShowCrm(false); setShowClaims(!showClaims); }}>
           {claimsOpen ? 'Kembali ke Kunjungan' : 'Approval'}
+        </button>
+        <button className={control} onClick={() => { setShowReference(false); setShowClaims(false); setShowCrm(!showCrm); }}>
+          {showCrm ? 'Kembali ke Kunjungan' : 'Relasi Penjamin'}
         </button>
       </div>
     </div>
@@ -492,7 +497,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
         {data?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
       </select>
     </label>
-    {claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
+    {showCrm ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} /> : claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={setApprovalVisit} /> : referenceOpen
       ? <>
         <nav aria-label="Jenis referensi" className="flex flex-wrap gap-2">
