@@ -21,7 +21,10 @@ type Visit = {
   admitted_on: string; discharged_on: string; unit: string;
   payer_name: string; doctor_name: string; revenue: string | null;
 };
-type Preview = { rows: Visit[]; errors: number; fileDuplicates: number; serverDuplicates: number; notes: string[] };
+type Issue = { row: number; reason: string };
+type ImportRow = Visit & { sourceRow: number };
+type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; notes: Issue[] };
+type SavedResult = { inserted: number; duplicates: number; confirmed: number; attempted: number };
 const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
 const numberFormat = new Intl.NumberFormat('id-ID');
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -97,16 +100,16 @@ function validate(source: Source, mapping: Mapping): Preview {
       const key = registration.toLowerCase();
       if (seen.has(key)) {
         preview.fileDuplicates += 1;
-        if (preview.notes.length < 12) preview.notes.push(`Baris data ${i + 1} · Duplikat registrasi di file`);
+        preview.notes.push({ row: i + 1, reason: 'Duplikat registrasi di file' });
         return;
       }
       seen.add(key);
-      preview.rows.push({ registration, patient_name, admitted_on, discharged_on,
+      preview.rows.push({ sourceRow: i + 1, registration, patient_name, admitted_on, discharged_on,
         mrn: get('mrn') || null, unit, payer_name, doctor_name,
         revenue: insurance ?? billing });
     } catch (error) {
       preview.errors += 1;
-      if (preview.notes.length < 12) preview.notes.push(`Baris data ${i + 1} · ${(error as Error).message}`);
+      preview.notes.push({ row: i + 1, reason: (error as Error).message });
     }
   });
   return preview;
@@ -118,6 +121,8 @@ export default function SimrsImport({ client, workspace, onSaved }: {
   const [source, setSource] = useState<Source | null>(null);
   const [mapping, setMapping] = useState<Mapping | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [saved, setSaved] = useState<SavedResult | null>(null);
+  const [issuePage, setIssuePage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -125,7 +130,7 @@ export default function SimrsImport({ client, workspace, onSaved }: {
   useEffect(() => () => controller.current?.abort(), []);
 
   async function load(file: File) {
-    setBusy(true); setSource(null); setMapping(null); setPreview(null); setStatus('Membaca file…'); setError('');
+    setBusy(true); setSource(null); setMapping(null); setPreview(null); setSaved(null); setIssuePage(0); setStatus('Membaca file…'); setError('');
     try {
       const result = await readSimrs(file);
       setSource(result);
@@ -142,7 +147,7 @@ export default function SimrsImport({ client, workspace, onSaved }: {
     if (!source || !mapping || controller.current) return;
     const abort = new AbortController();
     controller.current = abort;
-    setBusy(true); setPreview(null); setError(''); setStatus('Memvalidasi dan mengecek duplikat…');
+    setBusy(true); setPreview(null); setSaved(null); setIssuePage(0); setError(''); setStatus('Memvalidasi dan mengecek duplikat…');
     try {
       const result = validate(source, mapping);
       const duplicates = new Set<string>();
@@ -158,7 +163,12 @@ export default function SimrsImport({ client, workspace, onSaved }: {
         }));
         setStatus(`Duplikat diperiksa ${numberFormat.format(Math.min(i + 8000, keys.length))} / ${numberFormat.format(keys.length)}.`);
       }
-      result.rows = result.rows.filter(({ registration }) => !duplicates.has(registration.toLowerCase()));
+      result.rows = result.rows.filter(({ registration, sourceRow }) => {
+        if (!duplicates.has(registration.toLowerCase())) return true;
+        result.notes.push({ row: sourceRow, reason: 'Registrasi sudah ada di workspace' });
+        return false;
+      });
+      result.notes.sort((a, b) => a.row - b.row);
       result.serverDuplicates = duplicates.size;
       setPreview(result); setStatus('Pratinjau siap.');
     } catch {
@@ -175,7 +185,7 @@ export default function SimrsImport({ client, workspace, onSaved }: {
     try {
       for (let i = 0; i < preview.rows.length; i += 1000) {
         setStatus(`Menyimpan ${numberFormat.format(checked)} / ${numberFormat.format(preview.rows.length)}…`);
-        const chunk = preview.rows.slice(i, i + 1000);
+        const chunk = preview.rows.slice(i, i + 1000).map(({ sourceRow: _sourceRow, ...visit }) => visit);
         const response = await client.rpc('hospitalops_patient_import_v2', {
           target_workspace: workspace, records: chunk, save_rows: true,
         }).abortSignal(abort.signal).returns<{ inserted: number; duplicates: number }>();
@@ -183,12 +193,11 @@ export default function SimrsImport({ client, workspace, onSaved }: {
         inserted += response.data.inserted; duplicates += response.data.duplicates; checked += chunk.length;
       }
       setStatus(`${numberFormat.format(inserted)} kunjungan disimpan. ${numberFormat.format(duplicates)} duplikat baru dilewati.`);
-      setPreview(null);
     } catch {
-      setStatus(`${numberFormat.format(inserted)} kunjungan terkonfirmasi tersimpan.`);
+      setStatus('');
       setError('Impor terhenti. Periksa lagi sebelum melanjutkan. Baris yang sudah tersimpan akan dilewati.');
-      setPreview(null);
     } finally {
+      setSaved({ inserted, duplicates, confirmed: checked, attempted: preview.rows.length });
       controller.current = null; setBusy(false);
       if (!abort.signal.aborted) onSaved();
     }
@@ -206,7 +215,7 @@ export default function SimrsImport({ client, workspace, onSaved }: {
         {fields.map(([key, label,, required]) => <label key={key} className="block">
           {label}{required && ' (wajib)'}
           <select className={control + ' mt-1 block w-full'} value={mapping[key]} disabled={busy}
-            onChange={(event) => { setMapping({ ...mapping, [key]: Number(event.target.value) }); setPreview(null); setStatus(''); }}>
+            onChange={(event) => { setMapping({ ...mapping, [key]: Number(event.target.value) }); setPreview(null); setSaved(null); setIssuePage(0); setStatus(''); }}>
             <option value={-1}>Pilih kolom</option>
             {source.headers.map((header, i) => <option key={i} value={i}>{header}</option>)}
           </select>
@@ -217,15 +226,29 @@ export default function SimrsImport({ client, workspace, onSaved }: {
       {error && <p role="alert" className="text-red-800">{error}</p>}
       {preview && <div className="space-y-2">
         <p>{numberFormat.format(preview.rows.length)} siap disimpan · {numberFormat.format(preview.errors)} tidak valid · {numberFormat.format(preview.fileDuplicates)} duplikat file · {numberFormat.format(preview.serverDuplicates)} sudah ada</p>
-        {preview.notes.length > 0 && <ul className="list-disc pl-5">{preview.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
-        {preview.rows.length > 0 && <ul className="divide-y rounded border px-3">
+        {saved && <p>
+          {numberFormat.format(saved.inserted)} tersimpan · {numberFormat.format(saved.duplicates)} duplikat saat simpan · {numberFormat.format(saved.attempted - saved.confirmed)} belum terkonfirmasi
+        </p>}
+        {preview.notes.length > 0 && <details className="rounded border p-3">
+          <summary className="cursor-pointer">Rincian {numberFormat.format(preview.notes.length)} baris dilewati</summary>
+          <ol className="mt-2 space-y-1">
+            {preview.notes.slice(issuePage * 25, (issuePage + 1) * 25).map(({ row, reason }) =>
+              <li key={row}>Baris data {numberFormat.format(row)} · {reason}</li>)}
+          </ol>
+          {preview.notes.length > 25 && <nav aria-label="Halaman rincian impor" className="mt-2 flex flex-wrap items-center gap-2">
+            <button className={control} disabled={issuePage === 0} onClick={() => setIssuePage((page) => page - 1)}>Sebelumnya</button>
+            <span>{issuePage + 1} / {Math.ceil(preview.notes.length / 25)}</span>
+            <button className={control} disabled={(issuePage + 1) * 25 >= preview.notes.length} onClick={() => setIssuePage((page) => page + 1)}>Berikutnya</button>
+          </nav>}
+        </details>}
+        {!saved && preview.rows.length > 0 && <ul className="divide-y rounded border px-3">
           {preview.rows.slice(0, 5).map((row) => <li key={row.registration} className="py-2">
             {row.patient_name} · {row.registration} · {row.discharged_on} · {row.unit} · {row.payer_name} · {row.doctor_name} · Rp {row.revenue === null ? '—' : numberFormat.format(Number(row.revenue))}
           </li>)}
         </ul>}
-        <button className={control} disabled={busy || !preview.rows.length} onClick={save}>
+        {!saved && <button className={control} disabled={busy || !preview.rows.length} onClick={save}>
           Simpan {numberFormat.format(preview.rows.length)} kunjungan valid
-        </button>
+        </button>}
       </div>}
     </div>
   </details>;
