@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js';
 import SimrsImport from './SimrsImport';
 import PayerReference from './PayerReference';
+import { PicAccountSelect, PicClaims } from './PicAccounts';
 import TemanUcc, { AffiliatePicker, type Affiliate } from './TemanUcc';
 
 type Workspace = { id: string; name: string };
@@ -25,6 +26,10 @@ type Visit = {
   payer_type?: string | null;
   pic_utama?: string | null;
   pic_override?: string | null;
+  pic_user_id?: string | null;
+  pic_assignment?: { user_id: string | null; name: string | null; source: string } | null;
+  can_edit_attribution?: boolean | null;
+  my_pic_claim?: 'pending' | 'approved' | 'rejected' | null;
   ucc_referred?: boolean | null;
   ucc_affiliate_id?: string | null;
   ucc_affiliate_name?: string | null;
@@ -73,8 +78,8 @@ function sampleMatchLabel(match: SampleMatch) {
   return 'Belum terpetakan';
 }
 
-function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: {
-  client: SupabaseClient; workspace: string; visit: Visit;
+function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onConflict }: {
+  client: SupabaseClient; workspace: string; visit: Visit; canManage: boolean;
   onCancel: () => void; onSaved: (visit: Visit) => void; onConflict: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -83,6 +88,8 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
   const [affiliate, setAffiliate] = useState<Affiliate | null>(() =>
     visit.ucc_affiliate_id && visit.ucc_affiliate_name
       ? { id: visit.ucc_affiliate_id, affiliate_name: visit.ucc_affiliate_name } : null);
+  const [pic, setPic] = useState(visit.pic_user_id ?? (visit.pic_override ? 'legacy' : ''));
+  const [staffAffiliates, setStaffAffiliates] = useState<Affiliate[]>([]);
   const [conflict, setConflict] = useState(false);
   const [payerName, setPayerName] = useState(visit.payer_name ?? '');
   const previewRequest = useCallback((signal: AbortSignal) => {
@@ -103,6 +110,16 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     setProcedureStatus('loading');
     void (async () => {
       try {
+        if (!canManage) {
+          const { data, error } = await client.rpc('hospitalops_staff_visit_catalog', {
+            target_workspace: workspace, target_visit_id: visit.id,
+          }).returns<{ procedures: Procedure[]; affiliates: Affiliate[] }>().abortSignal(abort.signal);
+          if (error || !data) throw error ?? new Error('Missing visit catalog');
+          if (!abort.signal.aborted) {
+            setChoices(data.procedures); setStaffAffiliates(data.affiliates); setProcedureStatus('ready');
+          }
+          return;
+        }
         const options: Procedure[] = [];
         for (let offset = 0; !abort.signal.aborted; offset += 500) {
           const { data, error } = await client.from('hospitalops_procedure_references')
@@ -118,7 +135,7 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
       }
     })();
     return () => abort.abort();
-  }, [client, workspace, attempt]);
+  }, [client, workspace, attempt, canManage, visit.id]);
   const inFlight = useRef(false);
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -126,8 +143,8 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     if (inFlight.current || conflict || (ucc === 'yes' && !affiliate)) return;
     const fields = new FormData(event.currentTarget);
     const value = (name: string) => String(fields.get(name) ?? '').trim() || null;
-    const admitted = value('admitted');
-    const discharged = value('discharged');
+    const admitted = canManage ? value('admitted') : null;
+    const discharged = canManage ? value('discharged') : null;
     if (admitted && discharged && discharged < admitted) {
       setError('Tanggal keluar harus sama atau setelah tanggal masuk.');
       return;
@@ -136,12 +153,13 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     setPending(true);
     setError('');
     try {
-      const { data, error } = await client.rpc('hospitalops_patient_visit_update_with_ucc', {
+      const { data, error } = await client.rpc('hospitalops_patient_visit_update_account', {
         target_workspace: workspace, target_visit_id: visit.id, expected_revision: visit.revision,
         new_unit: value('unit'), new_payer_name: value('payer'),
         new_admitted_on: admitted, new_discharged_on: discharged,
         new_procedure_ids: selected.filter(Boolean),
-        new_pic_override: value('pic_override'),
+        new_pic_override: pic === 'legacy' ? visit.pic_override ?? null : null,
+        new_pic_user_id: pic && pic !== 'legacy' ? pic : null,
         new_ucc_referred: ucc === '' ? null : ucc === 'yes',
         new_ucc_affiliate_id: ucc === 'yes' ? affiliate?.id : null,
       }).returns<Visit>();
@@ -167,18 +185,15 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     ['discharged', 'Tanggal keluar', 'date', visit.discharged_on],
   ];
   return <form onSubmit={save} className="space-y-3">
-    {fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
+    {canManage && fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
       {label}
       <input name={name ?? undefined} type={type ?? undefined} maxLength={120} defaultValue={value ?? ''}
         onChange={name === 'payer' ? (event) => setPayerName(event.target.value) : undefined}
         disabled={pending} className={control + ' mt-1 block w-full'} />
     </label>)}
-    <label className="block text-sm">PIC Kunjungan
-      <input name="pic_override" className={control + ' mt-1 block w-full'} maxLength={120}
-        defaultValue={visit.pic_override ?? ''} disabled={pending}
-        placeholder={payerName.trim() === (visit.payer_name ?? '').trim() && visit.pic_utama ? visit.pic_utama : 'Ikuti PIC Utama'} />
-      <span className="mt-1 block text-xs text-slate-600">Kosongkan untuk mengikuti PIC Utama sesuai tipe penjamin.</span>
-    </label>
+    {canManage && <PicAccountSelect client={client} workspace={workspace} label="PIC Kunjungan"
+      value={pic} legacyName={visit.pic_user_id ? null : visit.pic_override} emptyLabel="Ikuti PIC otomatis"
+      disabled={pending} onChange={setPic} />}
     <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
       <legend className="px-1 text-sm font-semibold">Teman UCC</legend>
       <label className="block text-sm">Pasien dari Teman UCC
@@ -190,7 +205,7 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
         </select>
       </label>
       {ucc === 'yes' && <AffiliatePicker client={client} workspace={workspace}
-        selected={affiliate} onSelect={setAffiliate} disabled={pending} />}
+        selected={affiliate} onSelect={setAffiliate} disabled={pending} options={canManage ? undefined : staffAffiliates} />}
     </fieldset>
     {sample.error && <LoadError message="Sample Rujukan gagal diperiksa." retry={sample.retry} />}
     {sample.data && sample.data.status !== 'ineligible' && <div className="rounded-lg border border-slate-200 p-3 text-sm">
@@ -240,11 +255,25 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<Visit | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState(false);
   const request = useCallback((signal: AbortSignal) => client.rpc('hospitalops_patient_visit_detail', {
     target_workspace: workspace, target_visit_id: id,
   }).returns<Visit>().abortSignal(signal), [client, workspace, id]);
   const { data: loaded, pending, error, retry } = useQuery(request);
   const data = saved ?? loaded;
+  async function claim() {
+    if (claiming || !data) return;
+    setClaiming(true); setClaimError(false);
+    try {
+      const result = await client.rpc('hospitalops_pic_claim_request', {
+        target_workspace: workspace, target_visit_id: id,
+      });
+      if (result.error) setClaimError(true);
+      else setSaved({ ...data, my_pic_claim: 'pending' });
+    } catch { setClaimError(true); }
+    finally { setClaiming(false); }
+  }
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -255,7 +284,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
     ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
     ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
     ['Teman UCC', data.ucc_referred === true ? data.ucc_affiliate_name : data.ucc_referred === false ? 'Bukan' : 'Belum ditentukan'],
-    ['PIC Kunjungan', data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
+    ['PIC Kunjungan', data.pic_assignment?.name ?? data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
     ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
     ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
     ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
@@ -276,8 +305,8 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
           <dt className="text-slate-600">{label}</dt><dd className="break-words font-medium">{value ?? '—'}</dd>
         </div>)}
       </dl>}
-      {data && canEdit && !pending && (editing
-        ? <EditVisit client={client} workspace={workspace} visit={data} onCancel={() => setEditing(false)}
+      {data && (canEdit || data.can_edit_attribution) && !pending && (editing
+        ? <EditVisit client={client} workspace={workspace} visit={data} canManage={canEdit} onCancel={() => setEditing(false)}
             onSaved={(visit) => { setSaved(visit); setEditing(false); onChange(); }}
             onConflict={() => { setSaved(null); setEditing(false); retry(); onChange(); }} />
         : <button className={control + ' mt-4'} onClick={() => setEditing(true)}>Edit kunjungan</button>)}
@@ -286,6 +315,16 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
         <ul className="mt-2 space-y-1">
           {data.procedures?.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
         </ul>
+      </div>}
+      {data && !canEdit && !editing && <div className="mt-3 space-y-2 text-sm">
+        {data.my_pic_claim === 'pending' && <p role="status">Klaim PIC menunggu ACC Manager.</p>}
+        {data.my_pic_claim === 'rejected' && <p>Klaim PIC terakhir ditolak.</p>}
+        {data.my_pic_claim === 'approved' && <p>Klaim PIC terakhir disetujui.</p>}
+        {!data.can_edit_attribution && data.my_pic_claim !== 'pending' &&
+          <button className={control} disabled={claiming} onClick={claim}>
+            {claiming ? 'Mengajukan…' : 'Klaim PIC Kunjungan'}
+          </button>}
+        {claimError && <p role="alert">Klaim PIC gagal diajukan. Coba lagi.</p>}
       </div>}
     </dialog>
   );
@@ -411,6 +450,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
 export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
   const [showReference, setShowReference] = useState(false);
+  const [showClaims, setShowClaims] = useState(false);
   const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc'>('payer');
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
     .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
@@ -422,12 +462,18 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   if (!workspace) return <p>Akun ini belum punya akses ke workspace.</p>;
   const canEdit = membership?.role === 'owner';
   const referenceOpen = canEdit && showReference;
+  const claimsOpen = canEdit && showClaims;
   return <section className="space-y-4 border-t border-slate-200 pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-semibold">{referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
-      {canEdit && <button className={control} onClick={() => setShowReference(!showReference)}>
-        {referenceOpen ? 'Kembali ke Kunjungan' : 'Setup Referensi'}
-      </button>}
+      <h2 className="text-xl font-semibold">{claimsOpen ? 'Pengajuan PIC Kunjungan' : referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
+      {canEdit && <div className="flex flex-wrap gap-2">
+        <button className={control} onClick={() => { setShowClaims(false); setShowReference(!showReference); }}>
+          {referenceOpen ? 'Kembali ke Kunjungan' : 'Setup Referensi'}
+        </button>
+        <button className={control} onClick={() => { setShowReference(false); setShowClaims(!showClaims); }}>
+          {claimsOpen ? 'Kembali ke Kunjungan' : 'Pengajuan PIC'}
+        </button>
+      </div>}
     </div>
     <label className="flex flex-wrap items-center gap-2 text-sm">
       Workspace
@@ -435,7 +481,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
         {data?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
       </select>
     </label>
-    {referenceOpen
+    {claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} /> : referenceOpen
       ? <>
         <nav aria-label="Jenis referensi" className="flex flex-wrap gap-2">
           <button className={control} aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
