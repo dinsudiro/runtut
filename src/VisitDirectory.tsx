@@ -22,8 +22,9 @@ type Visit = {
   payer_type?: string | null;
   revenue: number | null;
 };
-type Filters = { search: string; from: string; to: string; unit: string; payer: string };
-const emptyFilters: Filters = { search: '', from: '', to: '', unit: '', payer: '' };
+type Filters = { search: string; from: string; to: string; unit: string; payerType: string };
+const emptyFilters: Filters = { search: '', from: '', to: '', unit: '', payerType: '' };
+type FilterOptions = { units: string[]; payer_types: string[] };
 type Page = { rows: Visit[]; more: boolean; next_cursor: string | null };
 type Result<T> = { data: T | null; pending: boolean; error: boolean };
 
@@ -229,16 +230,16 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
   );
 }
 
-function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, previous, next }: {
+function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, previous, next, onVisitChange }: {
   client: SupabaseClient; workspace: string; canEdit: boolean; filters: Filters; cursor: string | null;
-  pageNumber: number; previous: () => void; next: (cursor: string) => void;
+  pageNumber: number; previous: () => void; next: (cursor: string) => void; onVisitChange: () => void;
 }) {
   const [selected, select] = useState<string | null>(null);
-  const request = useCallback((signal: AbortSignal) => client.rpc('hospitalops_patient_search_page', {
+  const request = useCallback((signal: AbortSignal) => client.rpc('hospitalops_patient_search_page_v2', {
     target_workspace: workspace, before_id: cursor, page_size: 25,
     search_text: filters.search || null,
     discharged_from: filters.from || null, discharged_to: filters.to || null,
-    visit_unit: filters.unit || null, payer: filters.payer || null,
+    visit_unit: filters.unit || null, payer_type: filters.payerType || null,
   }).returns<Page>().abortSignal(signal), [client, workspace, cursor, filters]);
   const { data, pending, error, retry } = useQuery(request);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -267,13 +268,19 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
       <button className={control} disabled={!data?.more || !data.next_cursor}
         onClick={() => { if (data?.next_cursor) next(data.next_cursor); }}>Berikutnya</button>
     </nav>
-    {selected && <VisitDetail client={client} workspace={workspace} id={selected} canEdit={canEdit} onChange={retry}
+    {selected && <VisitDetail client={client} workspace={workspace} id={selected} canEdit={canEdit} onChange={() => { retry(); onVisitChange(); }}
       onClose={() => { select(null); requestAnimationFrame(() => trigger.current?.focus()); }} />}
   </section>;
 }
 
 function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClient; workspace: string; canEdit: boolean }) {
   const [importVersion, setImportVersion] = useState(0);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const optionsRequest = useCallback((signal: AbortSignal) => filterOpen
+    ? client.rpc('hospitalops_patient_filter_options', { target_workspace: workspace })
+      .returns<FilterOptions>().abortSignal(signal)
+    : Promise.resolve({ data: null, error: null }), [client, workspace, filterOpen]);
+  const options = useQuery<FilterOptions>(optionsRequest);
   const [draft, setDraft] = useState(emptyFilters);
   const [filters, setFilters] = useState(emptyFilters);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
@@ -283,18 +290,16 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
   const fields = [
     { name: 'from', label: 'Tanggal keluar dari', type: 'date' },
     { name: 'to', label: 'Tanggal keluar sampai', type: 'date' },
-    { name: 'unit', label: 'Nama unit', type: 'text' },
-    { name: 'payer', label: 'Nama penjamin', type: 'text' },
   ] as const;
 
   return <>
     {canEdit && <SimrsImport client={client} workspace={workspace} onSaved={() => {
-      setCursors([null]); setImportVersion((value) => value + 1);
+      setCursors([null]); setImportVersion((value) => value + 1); options.retry();
     }} />}
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       if (invalidRange) return;
-      setFilters({ ...draft, search: draft.search.trim(), unit: draft.unit.trim(), payer: draft.payer.trim() });
+      setFilters({ ...draft, search: draft.search.trim() });
       setCursors([null]);
     }}>
       <label className="block text-sm font-medium">
@@ -303,7 +308,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
           placeholder="Nama pasien, nomor RM, atau registrasi"
           value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })} />
       </label>
-      <details className="rounded-lg border border-slate-200 p-3">
+      <details className="rounded-lg border border-slate-200 p-3" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-medium">Filter kunjungan{activeFilters ? ' · aktif' : ''}</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {fields.map(({ name, label, type }) => <label key={name} className="block min-w-0 text-sm">
@@ -311,7 +316,22 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
             <input type={type} className={control + ' mt-1 block w-full min-w-0'} maxLength={120}
               value={draft[name]} onChange={(event) => setDraft({ ...draft, [name]: event.target.value })} />
           </label>)}
+          {([
+            ['unit', 'Nama unit', options.data?.units ?? []],
+            ['payerType', 'Tipe Penjamin', options.data?.payer_types ?? []],
+          ] as const).map(([name, label, values]) => <label key={name} className="block min-w-0 text-sm">
+            {label}
+            <select className={control + ' mt-1 block w-full min-w-0'} value={draft[name]}
+              disabled={options.pending || options.error}
+              onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}>
+              <option value="">Semua {name === 'unit' ? 'unit' : 'tipe penjamin'}</option>
+              {draft[name] && !values.includes(draft[name]) && <option value={draft[name]}>{draft[name]}</option>}
+              {values.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>)}
         </div>
+        {options.pending && <p role="status" className="mt-2 text-sm">Memuat pilihan filter…</p>}
+        {options.error && <LoadError message="Pilihan filter gagal dimuat." retry={options.retry} />}
       </details>
       {invalidRange && <p role="alert" className="text-sm text-red-800">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
       <div className="flex gap-2">
@@ -321,7 +341,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
       </div>
     </form>
     <VisitPage key={JSON.stringify([filters, cursor, importVersion])} client={client} workspace={workspace}
-      canEdit={canEdit} filters={filters} cursor={cursor} pageNumber={cursors.length}
+      canEdit={canEdit} onVisitChange={options.retry} filters={filters} cursor={cursor} pageNumber={cursors.length}
       previous={() => setCursors((current) => current.length > 1 ? current.slice(0, -1) : current)}
       next={(next) => setCursors((current) => current[current.length - 1] === next ? current : [...current, next])} />
   </>;
