@@ -7,7 +7,6 @@ export type Touchpoint = { id: string; kind: Kind; name: string; code: string };
 type Reference = Touchpoint & { spend: number; pic_user_id: string };
 type Catalog = { items: Reference[]; staff: { id: string; name: string }[] };
 type Scope = { client: SupabaseClient; workspace: string };
-const kinds: Kind[] = ['campaign', 'event'];
 const labels = { campaign: 'Leads Campaign', event: 'Event' };
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 export const touchpointLabel = (item: Touchpoint) => `${labels[item.kind]} · ${item.name}`;
@@ -38,22 +37,47 @@ export function TouchpointPicker({ client, workspace, selected, disabled }: Scop
   selected?: Touchpoint | null; disabled: boolean;
 }) {
   const { data, error, reload } = useCatalog({ client, workspace });
-  const [value, setValue] = useState(selected?.id ?? '');
+  const [value, setValue] = useState<Touchpoint | null>(selected ?? null);
+  const [changing, setChanging] = useState(false);
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const matches = term ? data?.items.filter((item) =>
+    item.name.toLowerCase().includes(term) || item.code.toLowerCase().includes(term),
+  ).slice(0, 9) : undefined;
+  const searching = !value || changing;
+
   return <div className="space-y-2">
-    <label className="block text-sm">Touch Point Pertama
-      <select name="touchpoint" className={control + ' mt-1 block w-full'}
-        disabled={disabled || !data} value={value} onChange={(event) => setValue(event.target.value)}>
-        <option value="">Belum ditentukan</option>
-        {selected && !data?.items.some((item) => item.id === selected.id) &&
-          <option value={selected.id}>{touchpointLabel(selected)}</option>}
-        {kinds.map((kind) => <optgroup key={kind} label={labels[kind]}>
-          {data?.items.filter((item) => item.kind === kind).map((item) =>
-            <option key={item.id} value={item.id}>{item.name} · {item.code}</option>)}
-        </optgroup>)}
-      </select>
-    </label>
-    {error && <button type="button" className={control} onClick={reload}>Muat ulang Campaign &amp; Event</button>}
-    {data?.items.length === 0 && <p className="text-sm text-slate-600">Belum ada referensi Campaign &amp; Event.</p>}
+    <input type="hidden" name="touchpoint" value={value?.id ?? ''} />
+    {searching ? <label className="block text-sm">Touch Point Pertama
+      <input type="search" className={control + ' mt-1 block w-full'} placeholder="Ketik nama atau kode Campaign / Event"
+        value={query} disabled={disabled} onChange={(event) => setQuery(event.target.value)} />
+    </label> : <p className="text-sm">Touch Point Pertama</p>}
+    {value && <div className="space-y-2 rounded border p-2 text-sm">
+      <p className="break-words font-medium">{touchpointLabel(value)}</p>
+      <p className="break-words text-slate-600">{value.code}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={control} disabled={disabled} onClick={() => {
+          setQuery(''); setChanging(!changing);
+        }}>{changing ? 'Batal ganti' : 'Ganti'}</button>
+        <button type="button" className={control} disabled={disabled} onClick={() => {
+          setValue(null); setQuery(''); setChanging(false);
+        }}>Hapus pilihan</button>
+      </div>
+    </div>}
+    {searching && error && <button type="button" className={control} onClick={reload}>Muat ulang Campaign &amp; Event</button>}
+    {searching && term && !data && !error && <p role="status" className="text-sm">Memuat referensi…</p>}
+    {searching && matches?.length === 0 && <p role="status" className="text-sm">Campaign atau Event tidak ditemukan.</p>}
+    {searching && matches && matches.length > 0 && <ul aria-label="Hasil pencarian Touch Point Pertama"
+      className="max-h-48 divide-y overflow-y-auto rounded border">
+      {matches.slice(0, 8).map((item) => <li key={item.id}>
+        <button type="button" className="min-h-10 w-full break-words px-3 py-2 text-left text-sm hover:bg-slate-100"
+          disabled={disabled} onClick={() => { setValue(item); setQuery(''); setChanging(false); }}>
+          <span className="block font-medium">{touchpointLabel(item)}</span>
+          <span className="block text-slate-600">{item.code}</span>
+        </button>
+      </li>)}
+    </ul>}
+    {searching && matches && matches.length > 8 && <p className="text-xs text-slate-600">Ketik lebih lengkap untuk mempersempit hasil.</p>}
   </div>;
 }
 
