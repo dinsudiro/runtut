@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type Affiliate = { id: string; affiliate_name: string };
+export type Affiliate = { id: string; affiliate_name: string; pic_name?: string | null };
 type Scope = { client: SupabaseClient; workspace: string };
 const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 20;
@@ -18,7 +18,7 @@ function useAffiliateSearch({ client, workspace }: Scope, query: string, page: n
       void (async () => {
         try {
           let request = client.from('hospitalops_ucc_affiliates')
-            .select('id,affiliate_name').eq('workspace_id', workspace);
+            .select('id,affiliate_name,pic_name').eq('workspace_id', workspace);
           if (term) request = request.ilike('name_key', '%' + term.replace(/[\\%_]/g, '\\$&') + '%');
           const { data, error } = await request.order('name_key')
             .range(page * pageSize, (page + 1) * pageSize).returns<Affiliate[]>().abortSignal(abort.signal);
@@ -71,6 +71,9 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
 
 export default function TemanUcc({ client, workspace }: Scope) {
   const [name, setName] = useState('');
+  const [pic, setPic] = useState('');
+  const [editing, setEditing] = useState<Affiliate | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -79,31 +82,48 @@ export default function TemanUcc({ client, workspace }: Scope) {
   const [error, setError] = useState('');
   const result = useAffiliateSearch({ client, workspace }, search, page, refresh, true);
 
-  async function register(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => { if (editing) nameInput.current?.focus(); }, [editing]);
+
+  function reset() {
+    setEditing(null); setName(''); setPic('');
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !name.trim()) return;
     setBusy(true); setStatus(''); setError('');
     try {
-      const response = await client.from('hospitalops_ucc_affiliates')
-        .insert({ workspace_id: workspace, affiliate_name: name.trim() }).select('id').single();
+      const response = await client.rpc('hospitalops_save_ucc_affiliate', {
+        target_workspace: workspace, target_affiliate: editing?.id ?? null,
+        new_name: name.trim(), new_pic: pic.trim() || null,
+      });
       if (response.error || !response.data) {
-        setError(response.error?.code === '23505' ? 'Nama Teman UCC sudah terdaftar.' : 'Nama gagal didaftarkan.');
+        setError(response.error?.code === '23505' ? 'Nama Teman UCC sudah terdaftar.' : 'Teman UCC gagal disimpan.');
         return;
       }
-      setName(''); setSearch(''); setPage(0); setRefresh((value) => value + 1);
-      setStatus('Teman UCC terdaftar.');
+      setStatus(editing ? 'Perubahan Teman UCC disimpan.' : 'Teman UCC terdaftar.');
+      reset(); setSearch(''); setPage(0); setRefresh((value) => value + 1);
     } catch {
-      setError('Nama gagal didaftarkan. Coba lagi.');
+      setError('Teman UCC gagal disimpan. Coba lagi.');
     } finally { setBusy(false); }
   }
 
   return <section className="space-y-4" aria-label="Teman UCC">
-    <form className="space-y-2 rounded-lg border border-slate-200 p-3" onSubmit={register}>
+    <form className="space-y-2 rounded-lg border border-slate-200 p-3" onSubmit={save}>
       <label className="block text-sm">Nama affiliator Ummi Care Club
-        <input className={control + ' mt-1 block w-full'} value={name} maxLength={200}
+        <input ref={nameInput} className={control + ' mt-1 block w-full'} value={name} maxLength={200}
           required disabled={busy} onChange={(event) => setName(event.target.value)} />
       </label>
-      <button className={control} disabled={busy || !name.trim()}>{busy ? 'Mendaftarkan…' : 'Daftarkan Teman UCC'}</button>
+      <label className="block text-sm">Nama PIC
+        <input className={control + ' mt-1 block w-full'} value={pic} maxLength={120}
+          disabled={busy} onChange={(event) => setPic(event.target.value)} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button className={control} disabled={busy || !name.trim()}>
+          {busy ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Daftarkan Teman UCC'}
+        </button>
+        {editing && <button type="button" className={control} disabled={busy} onClick={() => { reset(); setError(''); }}>Batal</button>}
+      </div>
       {status && <p role="status">{status}</p>}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     </form>
@@ -116,7 +136,14 @@ export default function TemanUcc({ client, workspace }: Scope) {
       <button className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button></div>}
     {!result.pending && !result.error && result.rows.length === 0 && <p>Belum ada nama yang cocok.</p>}
     {result.rows.length > 0 && <ul className="divide-y rounded border">
-      {result.rows.slice(0, pageSize).map((item) => <li key={item.id} className="break-words p-3">{item.affiliate_name}</li>)}
+      {result.rows.slice(0, pageSize).map((item) => <li key={item.id} className="flex items-center justify-between gap-3 p-3">
+        <div className="min-w-0 break-words">
+          <p className="font-medium">{item.affiliate_name}</p>
+          <p className="text-sm text-slate-600">PIC: {item.pic_name ?? 'Belum ditetapkan'}</p>
+        </div>
+        <button type="button" className={control} disabled={busy} aria-label={'Ubah ' + item.affiliate_name}
+          onClick={() => { setEditing(item); setName(item.affiliate_name); setPic(item.pic_name ?? ''); setStatus(''); setError(''); }}>Ubah</button>
+      </li>)}
     </ul>}
     {(page > 0 || result.rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman Teman UCC">
       <button className={control} disabled={result.pending || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
