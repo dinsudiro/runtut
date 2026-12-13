@@ -6,7 +6,9 @@ import PayerReference from './PayerReference';
 type Workspace = { id: string; name: string };
 type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
 type Procedure = { id: string; procedure_name: string; care_category: string };
+type SampleMatch = { status: 'matched' | 'unmapped' | 'ambiguous' | 'ineligible'; name: string | null };
 type Visit = {
+  sample_referral_match?: SampleMatch;
   procedures?: Procedure[];
   revision: number;
   id: string;
@@ -59,6 +61,12 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
   </div>;
 }
 
+function sampleMatchLabel(match: SampleMatch) {
+  if (match.status === 'matched') return match.name;
+  if (match.status === 'ambiguous') return 'Lebih dari satu referensi memiliki tarif ini';
+  return 'Belum terpetakan';
+}
+
 function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: {
   client: SupabaseClient; workspace: string; visit: Visit;
   onCancel: () => void; onSaved: (visit: Visit) => void; onConflict: () => void;
@@ -66,6 +74,16 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [payerName, setPayerName] = useState(visit.payer_name ?? '');
+  const previewRequest = useCallback((signal: AbortSignal) => {
+    if (payerName.trim() === (visit.payer_name ?? '').trim()) {
+      return Promise.resolve({ data: visit.sample_referral_match ?? null, error: null });
+    }
+    return client.rpc('hospitalops_referral_sample_preview', {
+      target_workspace: workspace, payer_name: payerName.trim(), amount: visit.revenue,
+    }).returns<SampleMatch>().abortSignal(signal);
+  }, [client, workspace, payerName, visit.payer_name, visit.revenue, visit.sample_referral_match]);
+  const sample = useQuery(previewRequest);
   const [selected, setSelected] = useState(() => visit.procedures?.map(({ id }) => id) ?? []);
   const [choices, setChoices] = useState(visit.procedures ?? []);
   const [procedureStatus, setProcedureStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -139,8 +157,14 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     {fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
       {label}
       <input name={name ?? undefined} type={type ?? undefined} maxLength={120} defaultValue={value ?? ''}
+        onChange={name === 'payer' ? (event) => setPayerName(event.target.value) : undefined}
         disabled={pending} className={control + ' mt-1 block w-full'} />
     </label>)}
+    {sample.error && <LoadError message="Sample Rujukan gagal diperiksa." retry={sample.retry} />}
+    {sample.data && sample.data.status !== 'ineligible' && <div className="rounded-lg border border-slate-200 p-3 text-sm">
+      <p>Sample Rujukan</p>
+      <p className="font-semibold">{sampleMatchLabel(sample.data)}</p>
+    </div>}
     <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
       <legend className="px-1 text-sm font-semibold">Tindakan</legend>
       {procedureStatus === 'loading' && <p role="status" className="text-sm">Memuat referensi tindakan…</p>}
@@ -199,6 +223,8 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
     ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
     ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
     ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
+    ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
+      ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
   ] : [];
   return (
     <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); onClose(); }}
@@ -350,7 +376,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
 export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
   const [showReference, setShowReference] = useState(false);
-  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure'>('payer');
+  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample'>('payer');
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
     .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
@@ -379,6 +405,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
         <nav aria-label="Jenis referensi" className="flex flex-wrap gap-2">
           <button className={control} aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
           <button className={control} aria-pressed={referenceKind === 'procedure'} onClick={() => setReferenceKind('procedure')}>Tindakan</button>
+          <button className={control} aria-pressed={referenceKind === 'sample'} onClick={() => setReferenceKind('sample')}>Sample Rujukan</button>
         </nav>
         <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />
       </>
