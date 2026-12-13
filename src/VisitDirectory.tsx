@@ -13,6 +13,7 @@ type Visit = {
   admitted_on: string | null;
   discharged_on: string | null;
   unit: string | null;
+  doctor_name?: string | null;
   payer_name: string | null;
   payer_group: string | null;
   revenue: number | null;
@@ -135,7 +136,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
     return () => element?.close();
   }, []);
   const fields = data ? [
-    ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit],
+    ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
     ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
     ['Penjamin', data.payer_name], ['Kelompok penjamin', data.payer_group],
     ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],

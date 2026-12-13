@@ -7,8 +7,9 @@ const fields = [
   ['patient_name', 'Nama pasien', 'Nama Pasien', true],
   ['admitted_on', 'Tanggal masuk', 'Tanggal Masuk', true],
   ['discharged_on', 'Tanggal keluar', 'Tanggal Keluar', true],
-  ['unit', 'Unit', 'UNIT', false],
-  ['payer_name', 'Penjamin', 'Penjamin', false],
+  ['unit', 'Unit', 'UNIT', true],
+  ['payer_name', 'Penjamin', 'Penjamin', true],
+  ['doctor_name', 'Nama dokter', 'Nama Dokter', true],
   ['insurance', 'Total asuransi', 'Total Asuransi', false],
   ['billing', 'Total billing', 'Total Billing', false],
 ] as const;
@@ -17,8 +18,8 @@ type Mapping = Record<Field, number>;
 type Source = { headers: string[]; rows: string[][] };
 type Visit = {
   registration: string; mrn: string | null; patient_name: string;
-  admitted_on: string; discharged_on: string; unit: string | null;
-  payer_name: string | null; revenue: string | null;
+  admitted_on: string; discharged_on: string; unit: string;
+  payer_name: string; doctor_name: string; revenue: string | null;
 };
 type Preview = { rows: Visit[]; errors: number; fileDuplicates: number; serverDuplicates: number; notes: string[] };
 const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
@@ -82,8 +83,14 @@ function validate(source: Source, mapping: Mapping): Preview {
       const registration = get('registration'), patient_name = get('patient_name');
       const admitted_on = parseDate(get('admitted_on')), discharged_on = parseDate(get('discharged_on'));
       if (!registration || !patient_name) throw new Error('Nama pasien dan nomor registrasi wajib diisi');
+      const unit = get('unit'), payer_name = get('payer_name'), doctor_name = get('doctor_name');
+      if (!unit || !payer_name || !doctor_name) {
+        const missing = [[unit, 'Unit'], [payer_name, 'Penjamin'], [doctor_name, 'Nama dokter']]
+          .filter(([value]) => !value).map(([, label]) => label);
+        throw new Error('Kolom wajib kosong: ' + missing.join(', '));
+      }
       if (!admitted_on || !discharged_on || discharged_on < admitted_on) throw new Error('Tanggal kunjungan tidak valid');
-      if (patient_name.length > 200 || (['registration','mrn','unit','payer_name'] as const).some((key) => get(key).length > 120)) {
+      if (patient_name.length > 200 || doctor_name.length > 200 || (['registration','mrn','unit','payer_name'] as const).some((key) => get(key).length > 120)) {
         throw new Error('Isi kolom melebihi panjang yang diizinkan');
       }
       const insurance = amount(get('insurance')), billing = amount(get('billing'));
@@ -95,7 +102,7 @@ function validate(source: Source, mapping: Mapping): Preview {
       }
       seen.add(key);
       preview.rows.push({ registration, patient_name, admitted_on, discharged_on,
-        mrn: get('mrn') || null, unit: get('unit') || null, payer_name: get('payer_name') || null,
+        mrn: get('mrn') || null, unit, payer_name, doctor_name,
         revenue: insurance ?? billing });
     } catch (error) {
       preview.errors += 1;
@@ -143,7 +150,7 @@ export default function SimrsImport({ client, workspace, onSaved }: {
       for (let i = 0; i < keys.length; i += 8000) {
         const chunks = [0, 2000, 4000, 6000].map((offset) => keys.slice(i + offset, i + offset + 2000)).filter((chunk) => chunk.length);
         await Promise.all(chunks.map(async (chunk) => {
-          const response = await client.rpc('hospitalops_patient_import', {
+          const response = await client.rpc('hospitalops_patient_import_v2', {
             target_workspace: workspace, records: chunk, save_rows: false,
           }).abortSignal(abort.signal).returns<{ duplicates: string[] }>();
           if (response.error || !response.data) throw Error('duplicate check');
@@ -169,7 +176,7 @@ export default function SimrsImport({ client, workspace, onSaved }: {
       for (let i = 0; i < preview.rows.length; i += 1000) {
         setStatus(`Menyimpan ${numberFormat.format(checked)} / ${numberFormat.format(preview.rows.length)}…`);
         const chunk = preview.rows.slice(i, i + 1000);
-        const response = await client.rpc('hospitalops_patient_import', {
+        const response = await client.rpc('hospitalops_patient_import_v2', {
           target_workspace: workspace, records: chunk, save_rows: true,
         }).abortSignal(abort.signal).returns<{ inserted: number; duplicates: number }>();
         if (response.error || !response.data) throw Error('save failed');
@@ -213,7 +220,7 @@ export default function SimrsImport({ client, workspace, onSaved }: {
         {preview.notes.length > 0 && <ul className="list-disc pl-5">{preview.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
         {preview.rows.length > 0 && <ul className="divide-y rounded border px-3">
           {preview.rows.slice(0, 5).map((row) => <li key={row.registration} className="py-2">
-            {row.patient_name} · {row.registration} · {row.discharged_on} · {row.unit ?? '—'} · Rp {row.revenue === null ? '—' : numberFormat.format(Number(row.revenue))}
+            {row.patient_name} · {row.registration} · {row.discharged_on} · {row.unit} · {row.payer_name} · {row.doctor_name} · Rp {row.revenue === null ? '—' : numberFormat.format(Number(row.revenue))}
           </li>)}
         </ul>}
         <button className={control} disabled={busy || !preview.rows.length} onClick={save}>
