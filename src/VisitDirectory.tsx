@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import SimrsImport from './SimrsImport';
+import PayerReference from './PayerReference';
 
 type Workspace = { id: string; name: string };
 type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
@@ -16,6 +17,7 @@ type Visit = {
   doctor_name?: string | null;
   payer_name: string | null;
   payer_group: string | null;
+  payer_type?: string | null;
   revenue: number | null;
 };
 type Filters = { search: string; from: string; to: string; unit: string; payer: string };
@@ -138,7 +140,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
   const fields = data ? [
     ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
     ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
-    ['Penjamin', data.payer_name], ['Kelompok penjamin', data.payer_group],
+    ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
     ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
   ] : [];
   return (
@@ -190,7 +192,10 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
           {visit.patient_name}
           {visit.registration && <span className="block text-xs font-normal text-slate-600">{visit.registration}</span>}
         </button>
-        <span className="break-words text-sm">{visit.unit ?? '—'}</span>
+        <div className="break-words text-sm">
+          <p>{visit.unit ?? '—'}</p>
+          {visit.payer_name && <p className="text-slate-600">{visit.payer_name} · {visit.payer_type ?? 'Belum terpetakan'}</p>}
+        </div>
         <span className="text-sm text-slate-600">Keluar {formatDate(visit.discharged_on)}</span>
       </li>)}
     </ul>}
@@ -262,6 +267,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
 
 export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
+  const [showReference, setShowReference] = useState(false);
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
     .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
@@ -270,14 +276,23 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const membership = data?.find((item) => item.hospitalops_workspaces?.id === chosen) ?? data?.[0];
   const workspace = membership?.hospitalops_workspaces;
   if (!workspace) return <p>Akun ini belum punya akses ke workspace.</p>;
+  const canEdit = membership?.role === 'owner';
+  const referenceOpen = canEdit && showReference;
   return <section className="space-y-4 border-t border-slate-200 pt-5">
-    <h2 className="text-xl font-semibold">Kunjungan</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-xl font-semibold">{referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
+      {canEdit && <button className={control} onClick={() => setShowReference(!showReference)}>
+        {referenceOpen ? 'Kembali ke Kunjungan' : 'Setup Referensi'}
+      </button>}
+    </div>
     <label className="flex flex-wrap items-center gap-2 text-sm">
       Workspace
       <select className={control} value={workspace.id} onChange={(event) => choose(event.target.value)}>
         {data?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
       </select>
     </label>
-    <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={membership?.role === 'owner'} />
+    {referenceOpen
+      ? <PayerReference key={workspace.id} client={client} workspace={workspace.id} />
+      : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
   </section>;
 }
