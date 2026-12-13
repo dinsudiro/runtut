@@ -22,6 +22,8 @@ type Visit = {
   payer_name: string | null;
   payer_group: string | null;
   payer_type?: string | null;
+  pic_utama?: string | null;
+  pic_override?: string | null;
   revenue: number | null;
 };
 type Filters = { search: string; from: string; to: string; unit: string; payerType: string };
@@ -126,11 +128,12 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
     setPending(true);
     setError('');
     try {
-      const { data, error } = await client.rpc('hospitalops_patient_visit_update_v2', {
+      const { data, error } = await client.rpc('hospitalops_patient_visit_update_with_pic', {
         target_workspace: workspace, target_visit_id: visit.id, expected_revision: visit.revision,
         new_unit: value('unit'), new_payer_name: value('payer'),
         new_admitted_on: admitted, new_discharged_on: discharged,
         new_procedure_ids: selected.filter(Boolean),
+        new_pic_override: value('pic_override'),
       }).returns<Visit>();
       if (error?.code === 'PT409') {
         setConflict(true);
@@ -160,6 +163,12 @@ function EditVisit({ client, workspace, visit, onCancel, onSaved, onConflict }: 
         onChange={name === 'payer' ? (event) => setPayerName(event.target.value) : undefined}
         disabled={pending} className={control + ' mt-1 block w-full'} />
     </label>)}
+    <label className="block text-sm">PIC Kunjungan
+      <input name="pic_override" className={control + ' mt-1 block w-full'} maxLength={120}
+        defaultValue={visit.pic_override ?? ''} disabled={pending}
+        placeholder={payerName.trim() === (visit.payer_name ?? '').trim() && visit.pic_utama ? visit.pic_utama : 'Ikuti PIC Utama'} />
+      <span className="mt-1 block text-xs text-slate-600">Kosongkan untuk mengikuti PIC Utama sesuai tipe penjamin.</span>
+    </label>
     {sample.error && <LoadError message="Sample Rujukan gagal diperiksa." retry={sample.retry} />}
     {sample.data && sample.data.status !== 'ineligible' && <div className="rounded-lg border border-slate-200 p-3 text-sm">
       <p>Sample Rujukan</p>
@@ -222,6 +231,8 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange }: {
     ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
     ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
     ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
+    ['PIC Kunjungan', data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
+    ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
     ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
     ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
       ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
@@ -376,7 +387,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
 export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const [chosen, choose] = useState('');
   const [showReference, setShowReference] = useState(false);
-  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample'>('payer');
+  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'pic'>('payer');
   const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
     .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
@@ -404,6 +415,7 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
       ? <>
         <nav aria-label="Jenis referensi" className="flex flex-wrap gap-2">
           <button className={control} aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
+          <button className={control} aria-pressed={referenceKind === 'pic'} onClick={() => setReferenceKind('pic')}>PIC Utama</button>
           <button className={control} aria-pressed={referenceKind === 'procedure'} onClick={() => setReferenceKind('procedure')}>Tindakan</button>
           <button className={control} aria-pressed={referenceKind === 'sample'} onClick={() => setReferenceKind('sample')}>Sample Rujukan</button>
         </nav>
