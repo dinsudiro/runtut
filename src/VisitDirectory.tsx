@@ -467,13 +467,13 @@ export default function VisitDirectory({ client }: { client: SupabaseClient }) {
   const claimsOpen = canEdit && showClaims;
   return <section className="space-y-4 border-t border-slate-200 pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-semibold">{claimsOpen ? 'Pengajuan PIC Kunjungan' : referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
+      <h2 className="text-xl font-semibold">{claimsOpen ? 'Approval' : referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
       {canEdit && <div className="flex flex-wrap gap-2">
         <button className={control} onClick={() => { setShowClaims(false); setShowReference(!showReference); }}>
           {referenceOpen ? 'Kembali ke Kunjungan' : 'Setup Referensi'}
         </button>
         <button className={control} onClick={() => { setShowReference(false); setShowClaims(!showClaims); }}>
-          {claimsOpen ? 'Kembali ke Kunjungan' : 'Pengajuan PIC'}
+          {claimsOpen ? 'Kembali ke Kunjungan' : 'Approval'}
         </button>
       </div>}
     </div>

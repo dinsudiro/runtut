@@ -41,7 +41,36 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
   </div>;
 }
 
-type Claim = { id: string; registration: string | null; requester_name: string; requested_at: string };
+type Claim = {
+  id: string;
+  registration: string | null;
+  requester_name: string;
+  patient_name: string | null;
+  pic_utama: string | null;
+  payer_name: string | null;
+  payer_type: string | null;
+  admitted_on: string | null;
+  revenue: number | null;
+};
+const approvalDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' });
+const approvalAmount = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
+
+function ClaimDetails({ row }: { row: Claim }) {
+  const fields = [
+    ['Pengaju', row.requester_name],
+    ['Registrasi', row.registration],
+    ['PIC Utama', row.pic_utama],
+    ['Jaminan', [row.payer_name, row.payer_type].filter(Boolean).join(' · ') || null],
+    ['Tanggal masuk', row.admitted_on ? approvalDate.format(new Date(row.admitted_on + 'T00:00:00Z')) : null],
+    ['Tagihan tercatat', row.revenue == null ? null : approvalAmount.format(row.revenue)],
+  ];
+  return <dl className="grid grid-cols-2 gap-3 text-sm">
+    {fields.map(([label, value]) => <div key={label} className="min-w-0">
+      <dt className="text-slate-600">{label}</dt>
+      <dd className="break-words font-medium">{value ?? '—'}</dd>
+    </div>)}
+  </dl>;
+}
 export function PicClaims({ client, workspace }: Scope) {
   const [rows, setRows] = useState<Claim[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,7 +112,7 @@ export function PicClaims({ client, workspace }: Scope) {
     } catch { setError('Keputusan gagal disimpan. Coba lagi.'); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-3" aria-label="Pengajuan PIC Kunjungan">
+  return <section className="space-y-3" aria-label="Approval">
     {message && <p role="status">{message}</p>}
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
       {!rows && <button className={picControl} onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</button>}
@@ -92,8 +121,8 @@ export function PicClaims({ client, workspace }: Scope) {
     {rows?.length === 0 && <p>Tidak ada pengajuan menunggu ACC.</p>}
     {rows && rows.length > 0 && <ul className="divide-y rounded-lg border">
       {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
-        <p className="font-medium">{row.requester_name}</p>
-        <p className="text-sm">Registrasi {row.registration ?? '—'}</p>
+        <h3 className="break-words font-semibold">{row.patient_name ?? 'Nama pasien tidak tersedia'}</h3>
+        <ClaimDetails row={row} />
         {decision?.claim.id === row.id ? <div className="space-y-2 text-sm">
           <p>{decision.approve ? 'Setujui penggantian PIC ke ' : 'Tolak pengajuan dari '}{row.requester_name}?</p>
           <button className={picControl} disabled={busy} onClick={review}>Konfirmasi</button>{' '}
