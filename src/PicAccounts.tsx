@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const picControl = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
@@ -41,7 +41,13 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
   </div>;
 }
 
+type RequestStatus = 'pending' | 'approved' | 'rejected';
+const statusLabel: Record<RequestStatus, string> = {
+  pending: 'Menunggu ACC', approved: 'Disetujui', rejected: 'Ditolak',
+};
+type UccRequest = { id: string; affiliate_name: string; requester_name: string; status: RequestStatus };
 type Claim = {
+  status?: RequestStatus;
   id: string;
   registration: string | null;
   requester_name: string;
@@ -71,23 +77,25 @@ function ClaimDetails({ row }: { row: Claim }) {
     </div>)}
   </dl>;
 }
-export function PicClaims({ client, workspace }: Scope) {
+export function PicClaims({ client, workspace, canManage }: Scope & { canManage: boolean }) {
+  const [uccRows, setUccRows] = useState<UccRequest[]>([]);
+  const [name, setName] = useState('');
   const [rows, setRows] = useState<Claim[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
-  const [decision, setDecision] = useState<{ claim: Claim; approve: boolean } | null>(null);
+  const [decision, setDecision] = useState<{ id: string; name: string; approve: boolean; kind: 'pic' | 'ucc' } | null>(null);
   useEffect(() => {
     const abort = new AbortController();
     setRows(null);
     void (async () => {
       try {
-        const r = await client.rpc('hospitalops_pic_claim_inbox', { target_workspace: workspace })
-          .returns<Claim[]>().abortSignal(abort.signal);
+        const r = await client.rpc('hospitalops_approval_requests', { w: workspace, action: 'list' })
+          .returns<{ pic: Claim[]; ucc: UccRequest[] }>().abortSignal(abort.signal);
         if (!abort.signal.aborted) {
           if (r.error || !r.data) setError('Daftar pengajuan gagal dimuat.');
-          else setRows(r.data);
+          else { setRows(r.data.pic); setUccRows(r.data.ucc); }
         }
       } catch {
         if (!abort.signal.aborted) setError('Daftar pengajuan gagal dimuat.');
@@ -95,43 +103,87 @@ export function PicClaims({ client, workspace }: Scope) {
     })();
     return () => abort.abort();
   }, [client, workspace, refresh]);
+  async function submitUcc(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !name.trim()) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const response = await client.rpc('hospitalops_approval_requests', {
+        w: workspace, action: 'submit', new_name: name.trim(),
+      });
+      if (response.error) {
+        setError(response.error.code === '23505' ? 'Nama ini sudah terdaftar atau sedang diajukan.' : 'Pengajuan Teman UCC gagal dikirim.');
+        return;
+      }
+      setName(''); setMessage('Pengajuan Teman UCC dikirim ke Manager.');
+      setRefresh((value) => value + 1);
+    } catch { setError('Pengajuan Teman UCC gagal dikirim. Coba lagi.'); }
+    finally { setBusy(false); }
+  }
   async function review() {
     if (!decision || busy) return;
     setBusy(true); setError(''); setMessage('');
     try {
-      const response = await client.rpc('hospitalops_pic_claim_review', {
-        target_workspace: workspace, target_claim: decision.claim.id, approve: decision.approve,
-      });
+      const response = decision.kind === 'pic'
+        ? await client.rpc('hospitalops_pic_claim_review', {
+          target_workspace: workspace, target_claim: decision.id, approve: decision.approve,
+        })
+        : await client.rpc('hospitalops_approval_requests', {
+          w: workspace, action: 'review', request_id: decision.id, approve: decision.approve,
+        });
       if (response.error) {
         setError(response.error.code === 'PT409' ? 'Pengajuan sudah diproses.' : 'Keputusan gagal disimpan.');
         if (response.error.code !== 'PT409') return;
       } else {
-        setMessage(decision.approve ? 'Klaim disetujui. PIC Kunjungan sudah diperbarui.' : 'Klaim ditolak.');
+        setMessage(decision.approve ? 'Pengajuan disetujui.' : 'Pengajuan ditolak.');
       }
       setDecision(null); setRefresh((value) => value + 1);
     } catch { setError('Keputusan gagal disimpan. Coba lagi.'); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-3" aria-label="Approval">
+  function reviewControls(id: string, name: string, kind: 'pic' | 'ucc') {
+    if (decision?.id === id && decision.kind === kind) return <div className="space-y-2 text-sm">
+      <p>{decision.approve ? 'Setujui' : 'Tolak'} pengajuan untuk {name}?</p>
+      <button className={picControl} disabled={busy} onClick={review}>Konfirmasi</button>{' '}
+      <button className={picControl} disabled={busy} onClick={() => setDecision(null)}>Batal</button>
+    </div>;
+    return <div className="flex gap-2">
+      <button className={picControl} disabled={busy} onClick={() => setDecision({ id, name, kind, approve: true })}>ACC</button>
+      <button className={picControl} disabled={busy} onClick={() => setDecision({ id, name, kind, approve: false })}>Tolak</button>
+    </div>;
+  }
+  return <section className="space-y-4" aria-label="Approval">
     {message && <p role="status">{message}</p>}
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
       {!rows && <button className={picControl} onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</button>}
     </div>}
+    {!canManage && <form className="space-y-2 rounded-lg border p-3" onSubmit={submitUcc}>
+      <label className="block text-sm">Nama Teman UCC
+        <input className={'mt-1 block w-full ' + picControl} value={name} onChange={(event) => setName(event.target.value)}
+          required maxLength={200} disabled={busy} />
+      </label>
+      <button className={picControl} disabled={busy || !name.trim()}>Ajukan Teman UCC</button>
+    </form>}
     {!rows && !error && <p role="status">Memuat pengajuan…</p>}
-    {rows?.length === 0 && <p>Tidak ada pengajuan menunggu ACC.</p>}
-    {rows && rows.length > 0 && <ul className="divide-y rounded-lg border">
-      {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
-        <h3 className="break-words font-semibold">{row.patient_name ?? 'Nama pasien tidak tersedia'}</h3>
-        <ClaimDetails row={row} />
-        {decision?.claim.id === row.id ? <div className="space-y-2 text-sm">
-          <p>{decision.approve ? 'Setujui penggantian PIC ke ' : 'Tolak pengajuan dari '}{row.requester_name}?</p>
-          <button className={picControl} disabled={busy} onClick={review}>Konfirmasi</button>{' '}
-          <button className={picControl} disabled={busy} onClick={() => setDecision(null)}>Batal</button>
-        </div> : <div className="flex gap-2">
-          <button className={picControl} disabled={busy} onClick={() => setDecision({ claim: row, approve: true })}>ACC</button>
-          <button className={picControl} disabled={busy} onClick={() => setDecision({ claim: row, approve: false })}>Tolak</button>
-        </div>}
-      </li>)}
-    </ul>}
+    {rows && <div className="space-y-4">
+      <h3 className="font-semibold">Klaim PIC Kunjungan</h3>
+      {rows.length === 0 ? <p className="text-sm">Belum ada klaim untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border">
+        {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
+          <h4 className="break-words font-semibold">{row.patient_name ?? 'Nama pasien tidak tersedia'}</h4>
+          <ClaimDetails row={row} />
+          {canManage ? reviewControls(row.id, row.requester_name, 'pic')
+            : <p className="text-sm font-semibold">{row.status && statusLabel[row.status]}</p>}
+        </li>)}
+      </ul>}
+      <h3 className="font-semibold">Pengajuan Teman UCC</h3>
+      {uccRows.length === 0 ? <p className="text-sm">Belum ada pengajuan untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border">
+        {uccRows.map((row) => <li key={row.id} className="space-y-2 p-3">
+          <h4 className="break-words font-semibold">{row.affiliate_name}</h4>
+          <p className="break-words text-sm">Pengaju {row.requester_name}</p>
+          {canManage ? reviewControls(row.id, row.affiliate_name, 'ucc')
+            : <p className="text-sm font-semibold">{statusLabel[row.status]}</p>}
+        </li>)}
+      </ul>}
+    </div>}
   </section>;
 }
