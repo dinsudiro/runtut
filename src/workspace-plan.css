@@ -33,7 +33,6 @@
 .workspace-plan .ui-crdc__desc { font-size:.875rem; }
 .workspace-plan .ui-bdgc[data-size=md] { font-size:.8rem; }
 .workspace-plan .ui-buttonc { max-width:100%; }
-section:has(> div .plan-shell) { max-width:93rem; }
 .plan-shell { display:grid; gap:1rem; }
 .plan-main { min-width:0; }
 .plan-side { display:flex; flex-wrap:wrap; gap:.35rem; padding:.45rem; background:#eff6f4; border:1px solid var(--plan-line); border-radius:.85rem; align-self:start; }
@@ -48,8 +47,6 @@ section:has(> div .plan-shell) { max-width:93rem; }
 .plan-table-wrap { display:none; }
 @media(min-width:680px) { .plan-board { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(min-width:960px) {
- .plan-shell { grid-template-columns:10.5rem minmax(0,1fr); }
- .plan-side { display:grid; position:sticky; top:1rem; }
  .plan-table-wrap { display:block; border:1px solid var(--plan-line); border-radius:.85rem; overflow:auto; }
  .plan-mobile-list { display:none; }
  .plan-table { border-collapse:collapse; width:100%; text-align:left; font-size:.875rem; }
