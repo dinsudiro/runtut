@@ -151,6 +151,15 @@ export default function WorkspacePlan(props: Props) {
   const [period, setPeriod] = useState('2027-01');
   const [unit, setUnit] = useState('');
   const [kind, setKind] = useState<PlanKind>('service');
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 960px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 960px)');
+    const update = () => setWide(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const [layout, setLayout] = useState<'list' | 'board'>('list');
   const [manage, setManage] = useState(false);
   const [attention, setAttention] = useState(false);
   const [rows, setRows] = useState<Target[] | null>(null);
@@ -237,7 +246,62 @@ export default function WorkspacePlan(props: Props) {
   const shown = attention ? groupPending : group;
   const activeCount = group.filter(isActive).length;
   const view = kinds.find(([value]) => value === kind)?.[1];
-  return <section className="workspace-plan space-y-5" aria-label="Monitoring target">
+  const details = (row: Target) => <Detail key={row.key} {...props} row={row} manage={manage} simrs={simrs[row.key]}
+    onRefreshSimrs={() => reloadSimrs(n => n + 1)} onClose={() => setSelected(null)}
+    onSaved={() => { setSelected(null); setRefresh(n => n + 1); setNotice('Perubahan disimpan.'); }} />;
+  function rowMetrics(row: Target) {
+    const automatic = simrs[row.key];
+    const actual = actualOf(row);
+    return row.kind === 'service'
+      ? [automatic?.mapped ? automatic.volume : actual?.volume, automatic?.mapped ? automatic.revenue : row.actual_finance]
+      : [actual?.volume, row.actual_finance];
+  }
+  function rowOwner(row: Target) {
+    return (row.pic_id && memberNames[row.pic_id]) || row.suggested_pic || '—';
+  }
+  function card(row: Target) {
+    const automatic = simrs[row.key];
+    const status = currentStatus(row, automatic);
+    const open = selected?.key === row.key;
+    const [volume, finance] = rowMetrics(row);
+    return <Card as="li" key={row.key} selected={open} className="plan-target">
+      <CardHeader title={row.title} description={[row.unit, row.payer].filter(Boolean).join(' · ')}
+        action={<Badge size="md" tone={statusTone(status)}>{status}</Badge>} />
+      <CardContent>
+        <div className="plan-metrics">
+          {row.kind === 'service' ? <>
+            <Metric label="Volume" actual={volume} target={row.volume} />
+            <Metric label="Revenue" actual={finance} target={row.revenue} format={money} />
+          </> : <>
+            <Metric label={row.measure ? 'Capaian · ' + row.measure : 'Capaian'} actual={volume} target={row.volume}
+              format={value => count(value, row.measure === '%')} />
+            {row.kind === 'program' && <Metric label="Realisasi biaya" actual={finance} target={row.budget}
+              targetLabel="Pagu" format={money} showProgress={false} />}
+          </>}
+        </div>
+        <div className="plan-card-footer">
+          <div><span>{row.pic_id ? 'PIC' : row.suggested_pic ? 'PIC usulan' : 'PIC'}</span> <strong>{rowOwner(row)}</strong>
+            {row.kind === 'service' && <span className="plan-source">{automatic?.mapped ? 'SIMRS terhubung' : 'Pemetaan SIMRS belum ada'}</span>}</div>
+          <Button variant="secondary" size="sm" aria-expanded={open} aria-label={(open ? 'Tutup detail ' : 'Detail ') + row.title}
+            onClick={() => setSelected(open ? null : row)}>{open ? 'Tutup' : 'Detail'}</Button>
+        </div>
+        {open && details(row)}
+      </CardContent>
+    </Card>;
+  }
+  const lanes = [
+    { title: 'Usulan', items: shown.filter(row => !isActive(row)) },
+    { title: 'Menunggu aktual', items: shown.filter(row => isActive(row) &&
+      ['Belum di-update', 'Aktual PIC belum teratribusi'].includes(currentStatus(row, simrs[row.key]))) },
+    { title: 'Dalam pencapaian', items: shown.filter(row => currentStatus(row, simrs[row.key]) === 'Ada sisa target') },
+    { title: 'Tercapai', items: shown.filter(row => currentStatus(row, simrs[row.key]) === 'Tercapai') },
+  ];
+  return <section className="workspace-plan plan-shell" aria-label="Monitoring target">
+    <nav className="plan-side" aria-label="Kelompok target">
+      {kinds.map(([value,label]) => <button key={value} type="button"
+        aria-pressed={kind === value} onClick={() => { setKind(value); setSelected(null); }}>{label}</button>)}
+    </nav>
+    <div className="plan-main space-y-5">
     <Card as="section" className="plan-toolbar" aria-label="Filter dan pengaturan">
       <div className="plan-toolbar-top">
         <div><h3>{manage ? 'Kelola Target' : 'Pantau capaian'}</h3>
@@ -280,9 +344,11 @@ export default function WorkspacePlan(props: Props) {
     </Card>}
     {notice && <p role="status" className="plan-notice">{notice}</p>}
     <div className="plan-viewbar">
-      <nav className="plan-segments" aria-label="Kelompok target">
-        {kinds.map(([value,label]) => <button key={value} type="button"
-          aria-pressed={kind === value} onClick={() => { setKind(value); setSelected(null); }}>{label}</button>)}
+      <nav className="plan-segments" aria-label="Tampilan target">
+        {(['list','board'] as const).map(value => <button key={value} type="button"
+          aria-pressed={layout === value} onClick={() => { setLayout(value); setSelected(null); }}>
+          {value === 'list' ? 'Daftar' : 'Board'}
+        </button>)}
       </nav>
       <Button variant="secondary" size="sm" aria-pressed={attention}
         onClick={() => { setAttention(!attention); setSelected(null); }}>Perlu tindak lanjut ({groupPending.length})</Button>
@@ -295,38 +361,38 @@ export default function WorkspacePlan(props: Props) {
     {error ? <Card><CardContent className="plan-empty"><p role="alert">{error}</p><Button variant="secondary" onClick={() => setRefresh(n => n + 1)}>Coba lagi</Button></CardContent></Card>
       : !rows ? <Card><CardContent className="plan-empty"><p role="status">Memuat target…</p></CardContent></Card>
       : !shown.length ? <Card><CardContent className="plan-empty"><p>{attention ? 'Belum ada target yang perlu ditindaklanjuti pada pilihan ini.' : 'Belum ada target untuk periode dan unit ini.'}</p></CardContent></Card> : null}
-    <ul className="plan-grid">
-      {shown.map(row => {
-        const automatic = simrs[row.key];
-        const actual = actualOf(row);
-        const formatter = (value: number | null | undefined) => count(value, row.measure === '%');
-        const status = currentStatus(row, automatic);
-        const open = selected?.key === row.key;
-        const owner = (row.pic_id && memberNames[row.pic_id]) || row.suggested_pic;
-        return <Card as="li" key={row.key} selected={open} className={open ? 'plan-target plan-target-open' : 'plan-target'}>
-          <CardHeader title={row.title} description={[row.unit, row.payer].filter(Boolean).join(' · ')}
-            action={<Badge size="md" tone={statusTone(status)}>{status}</Badge>} />
-          <CardContent>
-            <div className="plan-metrics">
-              {row.kind === 'service' ? <>
-                <Metric label="Volume" actual={automatic?.mapped ? automatic.volume : actual?.volume} target={row.volume} />
-                <Metric label="Revenue" actual={automatic?.mapped ? automatic.revenue : row.actual_finance} target={row.revenue} format={money} />
-              </> : <>
-                <Metric label={row.measure ? 'Capaian · ' + row.measure : 'Capaian'} actual={actual?.volume} target={row.volume} format={formatter} />
-                {row.kind === 'program' && <Metric label="Realisasi biaya" actual={row.actual_finance} target={row.budget} targetLabel="Pagu" format={money} showProgress={false} />}
-              </>}
-            </div>
-            <div className="plan-card-footer">
-              <div><span>{row.pic_id ? 'PIC' : owner ? 'PIC usulan' : 'PIC'}</span> <strong>{owner || '—'}</strong>
-                {row.kind === 'service' && <span className="plan-source">{automatic?.mapped ? 'SIMRS terhubung' : 'Pemetaan SIMRS belum ada'}</span>}</div>
-              <Button variant="secondary" size="sm" aria-expanded={open} aria-label={(open ? 'Tutup detail ' : 'Detail ') + row.title}
-                onClick={() => setSelected(open ? null : row)}>{open ? 'Tutup' : 'Detail'}</Button>
-            </div>
-            {open && <Detail key={row.key} {...props} row={row} manage={manage} simrs={automatic} onRefreshSimrs={() => reloadSimrs(n => n + 1)}
-              onClose={() => setSelected(null)} onSaved={() => { setSelected(null); setRefresh(n => n + 1); setNotice('Perubahan disimpan.'); }} />}
-          </CardContent>
-        </Card>;
-      })}
-    </ul>
+    {!!shown.length && (layout === 'board' ? <div className="plan-board">
+      {lanes.map(lane => <section key={lane.title} className="plan-lane" aria-label={lane.title}>
+        <h4>{lane.title} <Badge count={lane.items.length} max={999} /></h4>
+        {lane.items.length ? <ul>{lane.items.map(card)}</ul> : <p>Belum ada target.</p>}
+      </section>)}
+    </div> : wide ? <div className="plan-table-wrap">
+        <table className="plan-table">
+          <caption className="sr-only">{view}</caption>
+          <thead><tr><th scope="col">Target</th><th scope="col">Status</th><th scope="col">PIC</th>
+            <th scope="col">{kind === 'service' ? 'Volume' : 'Capaian'}</th>
+            {kind !== 'kpi' && <th scope="col">{kind === 'service' ? 'Revenue' : 'Biaya'}</th>}
+            <th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead>
+          {shown.map(row => {
+            const open = selected?.key === row.key;
+            const status = currentStatus(row, simrs[row.key]);
+            const [volume, finance] = rowMetrics(row);
+            const percent = row.measure === '%';
+            return <tbody key={row.key}>
+              <tr>
+                <th scope="row">{row.title}<small>{[row.unit,row.payer].filter(Boolean).join(' · ')}</small></th>
+                <td><Badge size="md" tone={statusTone(status)}>{status}</Badge></td>
+                <td>{rowOwner(row)}</td>
+                <td>{count(volume,percent)}<small>Target {count(row.volume,percent)}</small></td>
+                {kind !== 'kpi' && <td>{money(finance)}<small>{kind === 'service' ? 'Target ' + money(row.revenue) : 'Pagu ' + money(row.budget)}</small></td>}
+                <td><Button variant="secondary" size="sm" aria-expanded={open} aria-label={(open ? 'Tutup detail ' : 'Detail ') + row.title}
+                  onClick={() => setSelected(open ? null : row)}>{open ? 'Tutup' : 'Detail'}</Button></td>
+              </tr>
+              {open && <tr><td colSpan={kind === 'kpi' ? 5 : 6}>{details(row)}</td></tr>}
+            </tbody>;
+          })}
+        </table>
+      </div> : <ul className="plan-mobile-list">{shown.map(card)}</ul>)}
+    </div>
   </section>;
 }
