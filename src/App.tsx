@@ -69,12 +69,12 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
     <>
       {session ? (
         <div className="runtut-session">
-          <header className="runtut-account">
-            <h1>Runtut</h1>
-            <div><strong className="break-all">{session.user.user_metadata?.full_name || session.user.email}</strong>
-              <Button variant="secondary" size="sm" type="button" onClick={signOut} loading={pending} disabled={pending}>Keluar</Button></div>
-          </header>
-          <VisitDirectory key={session.user.id} client={client} userId={session.user.id} />
+          <VisitDirectory key={session.user.id} client={client} userId={session.user.id} account={
+            <footer className="runtut-sidebar-account">
+              <strong>{session.user.user_metadata?.full_name || session.user.email}</strong>
+              <Button variant="secondary" size="sm" type="button" onClick={signOut} loading={pending} disabled={pending}>Keluar</Button>
+            </footer>
+          } />
         </div>
       ) : (
         <form className="runtut-login space-y-4" onSubmit={signIn}>
