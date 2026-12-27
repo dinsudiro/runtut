@@ -1,6 +1,6 @@
 import PayerCrm from './PayerCrm';
 import WorkspacePlan from './WorkspacePlan';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import SimrsImport from './SimrsImport';
 import PayerReference from './PayerReference';
@@ -468,7 +468,7 @@ const workspacePages = [
 ] as const;
 type WorkspacePage = typeof workspacePages[number][0];
 
-export default function VisitDirectory({ client, userId }: { client: SupabaseClient; userId: string }) {
+export default function VisitDirectory({ client, userId, account }: { client: SupabaseClient; userId: string; account: ReactNode }) {
   const [page, setPage] = useState<WorkspacePage>('visits');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuDialog = useRef<HTMLDialogElement>(null);
@@ -489,11 +489,11 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
   }, [client]);
   const { data, pending, error, retry } = useQuery(request);
   if (pending) return <p role="status">Memuat workspace…</p>;
-  if (error) return <LoadError message="Workspace gagal dimuat." retry={retry} />;
+  if (error) return <div className="runtut-content"><LoadError message="Workspace gagal dimuat." retry={retry} />{account}</div>;
   const workspaces = data?.filter(item => item.hospitalops_workspaces?.name !== 'Runtut Demo Sintetis');
   const membership = workspaces?.find((item) => item.hospitalops_workspaces?.id === chosen) ?? workspaces?.[0];
   const workspace = membership?.hospitalops_workspaces;
-  if (!workspace) return <p>Akun ini belum punya akses ke workspace.</p>;
+  if (!workspace) return <div className="runtut-content"><p>Akun ini belum punya akses ke workspace.</p>{account}</div>;
   const canEdit = membership?.role === 'owner';
   const active = page === 'reference' && !canEdit ? 'visits' : page;
   const claimsOpen = active === 'claims';
@@ -512,7 +512,20 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
       </nav>
   </>;
   return <div className="runtut-shell">
-    <aside className="runtut-sidebar">{navigation}</aside>
+    <header className="runtut-page-heading">
+      <button type="button" className="runtut-mobile-toggle" aria-label="Buka menu" aria-haspopup="dialog"
+        aria-controls="runtut-mobile-menu" aria-expanded={menuOpen}
+        onClick={() => {
+          const dialog = menuDialog.current;
+          if (dialog && !dialog.open) { dialog.showModal(); setMenuOpen(true); }
+        }}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
+        </svg>
+      </button>
+      <h1 id="runtut-page-title">{title}</h1>
+    </header>
+    <aside className="runtut-sidebar">{navigation}{account}</aside>
     <dialog id="runtut-mobile-menu" className="runtut-mobile-drawer" ref={menuDialog}
       aria-labelledby="runtut-menu-title" onClose={() => setMenuOpen(false)}
       onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
@@ -522,23 +535,10 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
           <button className={control} type="button" onClick={() => menuDialog.current?.close()}>Tutup</button>
         </header>
         {navigation}
+        {account}
       </div>
     </dialog>
     <section className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
-      <header className="runtut-page-heading">
-        <button type="button" className="runtut-mobile-toggle" aria-haspopup="dialog"
-          aria-controls="runtut-mobile-menu" aria-expanded={menuOpen}
-          onClick={() => {
-            const dialog = menuDialog.current;
-            if (dialog && !dialog.open) { dialog.showModal(); setMenuOpen(true); }
-          }}>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-            <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
-          </svg>
-          Menu
-        </button>
-        <h2 id="runtut-page-title">{title}</h2>
-      </header>
     {active === 'plan' ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} /> : claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={setApprovalVisit} /> : active === 'reference'
       ? <>
