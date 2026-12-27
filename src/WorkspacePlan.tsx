@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { Card, CardHeader, CardContent } from './components/affectui/card-clean';
+import { Badge, type BadgeTone } from './components/affectui/badge-clean';
+import { Button } from './components/affectui/button-clean';
+import './workspace-plan.css';
 import WorkspaceSimrsRules from './WorkspaceSimrsRules';
 import { PicAccountSelect, picControl as control } from './PicAccounts';
 import { planUnits, readPlanWorkbook, type PlanKind, type PlanTarget } from './workspaceWorkbook';
@@ -29,9 +33,23 @@ function currentStatus(row: Target, simrs?: SimrsActual) {
     (row.kind === 'service' && row.revenue != null && row.actual_finance! < row.revenue)
     ? 'Ada sisa target' : 'Tercapai';
 }
-function progress(actual: number | null | undefined, target: number | null, format = count) {
-  return format(actual) + ' / ' + format(target)
-    + (actual != null && target != null && target > 0 ? ' · ' + nf.format(actual / target * 100) + '%' : '');
+function statusTone(status: string): BadgeTone {
+  if (status === 'Tercapai') return 'success';
+  return status === 'Usulan' ? 'neutral' : 'warning';
+}
+function Metric({ label, actual, target, format = count, showProgress = true, targetLabel = 'Target' }: {
+  label: string; actual: number | null | undefined; target: number | null;
+  format?: (value: number | null | undefined) => string; showProgress?: boolean; targetLabel?: string;
+}) {
+  const percentage = actual != null && target != null && target > 0 ? Math.round(actual / target * 100) : null;
+  return <div className="plan-metric">
+    <div className="plan-metric-label"><span>{label}</span>
+      {showProgress && percentage != null && <span>{nf.format(percentage)}%</span>}</div>
+    <strong>{format(actual)}</strong>
+    <span className="plan-metric-target">{targetLabel} {format(target)}</span>
+    {showProgress && percentage != null && <progress aria-label={'Capaian ' + label} max={100}
+      value={Math.max(0, Math.min(100, percentage))} />}
+  </div>;
 }
 
 function Detail({ client, workspace, row, userId, canManage, manage, onClose, onSaved, simrs, onRefreshSimrs }: Props & {
@@ -90,10 +108,10 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
       setError(e instanceof Error ? e.message : 'Gagal menyimpan. Muat ulang data jika ada perubahan dari pengguna lain.');
     } finally { setBusy(false); }
   }
-  return <section className="space-y-3 rounded-xl border border-slate-300 bg-white p-4" aria-label="Detail target">
+  return <section className="plan-detail space-y-3" aria-label="Detail target">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-lg font-semibold">{row.title}</h3>
-      <button className={control} type="button" onClick={onClose}>Tutup detail</button>
+      <Button variant="ghost" type="button" onClick={onClose}>Tutup detail</Button>
     </div>
     <dl className="grid gap-3 text-sm sm:grid-cols-2">
       {[...details, ['Unit', row.unit], ['PIC usulan', row.suggested_pic], ['Status', currentStatus(row, simrs)], ['Aktual otomatis', row.kind === 'service' ? simrs?.mapped ? 'SIMRS berdasarkan tanggal keluar dan atribusi PIC' : 'Aturan SIMRS belum terpasang' : null],
@@ -123,7 +141,7 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
           <input name="evidence" className={control} maxLength={500} defaultValue={actual?.evidence ?? ''} required />
         </label>}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      <button className={control + ' justify-self-start'} disabled={busy}>Simpan {editing ? 'target' : 'capaian'}</button>
+      <Button type="submit" className="justify-self-start" loading={busy} disabled={busy}>Simpan {editing ? 'target' : 'capaian'}</Button>
     </form>}
   </section>;
 }
@@ -214,70 +232,100 @@ export default function WorkspacePlan(props: Props) {
     finally { setBusy(false); }
   }
   const pending = rows?.filter(row => isActive(row) && currentStatus(row, simrs[row.key]) !== 'Tercapai') ?? [];
-  const shown = rows?.filter(row => row.kind === kind && (!attention || pending.includes(row))) ?? [];
-  return <section className="space-y-4" aria-label="Monitoring target">
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="flex items-center gap-2 text-sm">Periode
-        <input type="month" className={control} value={period} onChange={e => { if (e.target.value) setPeriod(e.target.value); setSelected(null); }} />
-      </label>
-      <label className="flex items-center gap-2 text-sm">Unit
-        <select className={control} value={unit} onChange={e => { setUnit(e.target.value); setSelected(null); }}>
+  const group = rows?.filter(row => row.kind === kind) ?? [];
+  const groupPending = pending.filter(row => row.kind === kind);
+  const shown = attention ? groupPending : group;
+  const activeCount = group.filter(isActive).length;
+  const view = kinds.find(([value]) => value === kind)?.[1];
+  return <section className="workspace-plan space-y-5" aria-label="Monitoring target">
+    <Card as="section" className="plan-toolbar" aria-label="Filter dan pengaturan">
+      <div className="plan-toolbar-top">
+        <div><h3>{manage ? 'Kelola Target' : 'Pantau capaian'}</h3>
+          <p>{manage ? 'Susun alokasi dan tetapkan PIC per layanan.' : 'Target, aktual, dan progres tim per bulan.'}</p></div>
+        {canManage && <Button variant={manage ? 'secondary' : 'primary'} aria-pressed={manage}
+          onClick={() => { setManage(!manage); setSelected(null); }}>{manage ? 'Kembali ke monitoring' : 'Kelola Target'}</Button>}
+      </div>
+      <div className="plan-filters">
+        <label>Periode<input type="month" value={period} onChange={e => { if (e.target.value) setPeriod(e.target.value); setSelected(null); }} /></label>
+        <label>Unit<select value={unit} onChange={e => { setUnit(e.target.value); setSelected(null); }}>
           <option value="">Semua unit</option>{planUnits.map(name => <option key={name}>{name}</option>)}
-        </select>
-      </label>
-      {canManage && <button className={control} aria-pressed={manage} onClick={() => { setManage(!manage); setSelected(null); }}>{manage ? 'Kembali ke monitoring' : 'Kelola Target'}</button>}
+        </select></label>
+      </div>
+    </Card>
+    {manage && canManage && <Card as="section" aria-label="Pengaturan target">
+      <CardHeader title="Pengaturan target" />
+      <CardContent className="space-y-3">
+        <label className="grid gap-2 text-sm">Impor draft alokasi Excel
+          <input type="file" accept=".xlsx" disabled={busy} onChange={async e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            setBusy(true); setPreview(null); setNotice('');
+            try { setPreview(await readPlanWorkbook(file)); }
+            catch (e) { setNotice(e instanceof Error ? e.message : 'Draft Excel gagal dibaca.'); }
+            finally { setBusy(false); }
+          }} />
+        </label>
+        {preview && <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>{preview.length} entri akan diimpor sebagai usulan.</span>
+          <Button loading={busy} disabled={busy} onClick={() => void importTargets()}>Simpan usulan</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => setPreview(null)}>Batal</Button>
+        </div>}
+        <details><summary className="cursor-pointer text-sm font-medium">Koordinator unit</summary>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">{planUnits.map(group => <PicAccountSelect key={group}
+            client={client} workspace={workspace} value={coordinators[group] ?? ''} label={group}
+            disabled={busy} emptyLabel="Pilih koordinator" onChange={id => void setCoordinator(group, id)} />)}</div>
+        </details>
+      </CardContent>
+    </Card>}
+    {notice && <p role="status" className="plan-notice">{notice}</p>}
+    <div className="plan-viewbar">
+      <nav className="plan-segments" aria-label="Kelompok target">
+        {kinds.map(([value,label]) => <button key={value} type="button"
+          aria-pressed={kind === value} onClick={() => { setKind(value); setSelected(null); }}>{label}</button>)}
+      </nav>
+      <Button variant="secondary" size="sm" aria-pressed={attention}
+        onClick={() => { setAttention(!attention); setSelected(null); }}>Perlu tindak lanjut ({groupPending.length})</Button>
     </div>
-    {manage && canManage && <div className="space-y-3 rounded-xl border border-slate-200 p-4">
-      <label className="grid gap-1 text-sm">Impor draft alokasi Excel
-        <input type="file" accept=".xlsx" disabled={busy} onChange={async e => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (!file) return;
-          setBusy(true); setPreview(null); setNotice('');
-          try { setPreview(await readPlanWorkbook(file)); }
-          catch (e) { setNotice(e instanceof Error ? e.message : 'Draft Excel gagal dibaca.'); }
-          finally { setBusy(false); }
-        }} />
-      </label>
-      {preview && <p className="text-sm">{preview.length} entri akan diimpor sebagai usulan. <button className={control} disabled={busy} onClick={() => void importTargets()}>Simpan usulan</button>{' '}<button className={control} disabled={busy} onClick={() => setPreview(null)}>Batal</button></p>}
-      <details><summary className="cursor-pointer text-sm font-medium">Koordinator unit</summary>
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">{planUnits.map(group => <PicAccountSelect key={group}
-          client={client} workspace={workspace} value={coordinators[group] ?? ''} label={group}
-          disabled={busy} emptyLabel="Pilih koordinator" onChange={id => void setCoordinator(group, id)} />)}</div>
-      </details>
-    </div>}
-    {kind === 'service' && <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span>{simrsError ? 'Aktual SIMRS gagal dimuat.' : 'Aktual SIMRS mengikuti pemetaan unit, penjamin, dan tindakan.'}</span>
-      <button className={control} onClick={() => reloadSimrs(n => n + 1)}>Muat ulang aktual SIMRS</button>
-    </div>}
-    {notice && <p role="status" className="text-sm">{notice}</p>}
-    <nav className="flex flex-wrap gap-2" aria-label="Kelompok target">
-      {kinds.map(([value,label]) => <button key={value} className={control + (kind === value ? ' border-brand-900 font-semibold' : '')}
-        aria-pressed={kind === value} onClick={() => { setKind(value); setSelected(null); }}>{label}</button>)}
-      <button className={control} aria-pressed={attention} onClick={() => { setAttention(!attention); setSelected(null); }}>Perlu ditindaklanjuti ({pending.length})</button>
-    </nav>
-    {error ? <p role="alert">{error} <button className={control} onClick={() => setRefresh(n => n + 1)}>Coba lagi</button></p>
-      : !rows ? <p role="status">Memuat target…</p> : !shown.length ? <p className="text-sm">Belum ada target untuk pilihan ini.</p> : null}
-    <ul className="space-y-2">
+    <div className="plan-results-head">
+      <div><h3>{view}</h3>{rows && <p>{shown.length} ditampilkan · {activeCount} aktif{canManage ? ' · ' + (group.length - activeCount) + ' usulan' : ''}</p>}</div>
+      {kind === 'service' && <Button variant="ghost" size="sm" onClick={() => reloadSimrs(n => n + 1)}>Muat ulang aktual SIMRS</Button>}
+    </div>
+    {kind === 'service' && simrsError && <p role="alert" className="plan-notice">Aktual SIMRS gagal dimuat.</p>}
+    {error ? <Card><CardContent className="plan-empty"><p role="alert">{error}</p><Button variant="secondary" onClick={() => setRefresh(n => n + 1)}>Coba lagi</Button></CardContent></Card>
+      : !rows ? <Card><CardContent className="plan-empty"><p role="status">Memuat target…</p></CardContent></Card>
+      : !shown.length ? <Card><CardContent className="plan-empty"><p>{attention ? 'Belum ada target yang perlu ditindaklanjuti pada pilihan ini.' : 'Belum ada target untuk periode dan unit ini.'}</p></CardContent></Card> : null}
+    <ul className="plan-grid">
       {shown.map(row => {
         const automatic = simrs[row.key];
         const actual = actualOf(row);
         const formatter = (value: number | null | undefined) => count(value, row.measure === '%');
-        return <li key={row.key} className="rounded-lg border border-slate-200 p-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div><h3 className="font-semibold">{row.title}</h3>
-              <p className="text-sm text-slate-600">{[row.payer, row.unit, (row.pic_id && memberNames[row.pic_id]) || row.suggested_pic, currentStatus(row, automatic), row.kind === 'service' ? automatic?.mapped ? 'SIMRS' : 'Pemetaan SIMRS belum ada' : null].filter(Boolean).join(' · ')}</p>
-              {row.kind === 'service' ? <p className="text-sm">Volume {progress(automatic?.mapped ? automatic.volume : actual?.volume,row.volume)}<br />Revenue {progress(automatic?.mapped ? automatic.revenue : row.actual_finance,row.revenue,money)}</p>
-                : <p className="text-sm">Progres {progress(actual?.volume,row.volume,formatter)}
-                  {row.kind === 'program' && <><br />Biaya {money(row.actual_finance)} / {money(row.budget)}</>}</p>}
+        const status = currentStatus(row, automatic);
+        const open = selected?.key === row.key;
+        const owner = (row.pic_id && memberNames[row.pic_id]) || row.suggested_pic;
+        return <Card as="li" key={row.key} selected={open} className={open ? 'plan-target plan-target-open' : 'plan-target'}>
+          <CardHeader title={row.title} description={[row.unit, row.payer].filter(Boolean).join(' · ')}
+            action={<Badge size="md" tone={statusTone(status)}>{status}</Badge>} />
+          <CardContent>
+            <div className="plan-metrics">
+              {row.kind === 'service' ? <>
+                <Metric label="Volume" actual={automatic?.mapped ? automatic.volume : actual?.volume} target={row.volume} />
+                <Metric label="Revenue" actual={automatic?.mapped ? automatic.revenue : row.actual_finance} target={row.revenue} format={money} />
+              </> : <>
+                <Metric label={row.measure ? 'Capaian · ' + row.measure : 'Capaian'} actual={actual?.volume} target={row.volume} format={formatter} />
+                {row.kind === 'program' && <Metric label="Realisasi biaya" actual={row.actual_finance} target={row.budget} targetLabel="Pagu" format={money} showProgress={false} />}
+              </>}
             </div>
-            <button className={control} onClick={() => setSelected(selected?.key === row.key ? null : row)}>
-              {selected?.key === row.key ? 'Tutup' : 'Detail'}
-            </button>
-          </div>
-          {selected?.key === row.key && <div className="mt-3"><Detail key={row.key} {...props} row={row} manage={manage} simrs={automatic} onRefreshSimrs={() => reloadSimrs(n => n + 1)}
-            onClose={() => setSelected(null)} onSaved={() => { setSelected(null); setRefresh(n => n + 1); setNotice('Perubahan disimpan.'); }} /></div>}
-        </li>;
+            <div className="plan-card-footer">
+              <div><span>{row.pic_id ? 'PIC' : owner ? 'PIC usulan' : 'PIC'}</span> <strong>{owner || '—'}</strong>
+                {row.kind === 'service' && <span className="plan-source">{automatic?.mapped ? 'SIMRS terhubung' : 'Pemetaan SIMRS belum ada'}</span>}</div>
+              <Button variant="secondary" size="sm" aria-expanded={open} aria-label={(open ? 'Tutup detail ' : 'Detail ') + row.title}
+                onClick={() => setSelected(open ? null : row)}>{open ? 'Tutup' : 'Detail'}</Button>
+            </div>
+            {open && <Detail key={row.key} {...props} row={row} manage={manage} simrs={automatic} onRefreshSimrs={() => reloadSimrs(n => n + 1)}
+              onClose={() => setSelected(null)} onSaved={() => { setSelected(null); setRefresh(n => n + 1); setNotice('Perubahan disimpan.'); }} />}
+          </CardContent>
+        </Card>;
       })}
     </ul>
   </section>;
