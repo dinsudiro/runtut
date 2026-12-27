@@ -15,13 +15,16 @@ const displayDate = (value: string) => date.format(new Date(value));
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 const pageSize = 40;
-const tabs = ['Profil Mitra', 'Jejak Relasi', 'Agenda Follow-up', 'Kontrak'] as const;
+export const payerProfileTabs = ['Profil Mitra', 'Jejak Relasi', 'Agenda Follow-up', 'Kontrak'] as const;
 
-export default function PayerCrm({ client, workspace }: Scope) {
+export type PayerProfileTab = typeof payerProfileTabs[number];
+export default function PayerCrm({ client, workspace, selected, onSelect, tab, onTabChange }: Scope & {
+  selected: string | null; onSelect: (payer: string) => void;
+  tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void;
+}) {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
   const [rows, setRows] = useState<PortfolioRow[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState(false);
@@ -41,12 +44,9 @@ export default function PayerCrm({ client, workspace }: Scope) {
     return () => abort.abort();
   }, [client, workspace, selected, search, page, attempt]);
 
-  if (selected) return <div className="space-y-4">
-    <button className={control} onClick={() => setSelected(null)}>Kembali ke Portofolio</button>
-    <PayerProfile key={selected} client={client} workspace={workspace} payer={selected} />
-  </div>;
+  if (selected) return <PayerProfile key={selected} client={client} workspace={workspace} payer={selected}
+    tab={tab} onTabChange={onTabChange} />;
   return <section className="space-y-3" aria-label="Portofolio Penjamin">
-    <h3 className="font-semibold">Portofolio Penjamin</h3>
     <form className="flex flex-wrap gap-2" onSubmit={(event) => {
       event.preventDefault(); setPage(0); setSearch(query.trim()); setAttempt((value) => value + 1);
     }}>
@@ -60,7 +60,7 @@ export default function PayerCrm({ client, workspace }: Scope) {
     {rows?.length === 0 && <p className="text-sm">Belum ada penjamin yang cocok di portofolio ini.</p>}
     {rows && rows.length > 0 && <ul className="divide-y rounded-lg border">
       {rows.slice(0, pageSize).map((row) => <li key={row.payer_key}>
-        <button className="w-full space-y-1 break-words px-3 py-3 text-left hover:bg-slate-50" onClick={() => setSelected(row.payer_key)}>
+        <button className="w-full space-y-1 break-words px-3 py-3 text-left hover:bg-slate-50" onClick={() => onSelect(row.payer_key)}>
           <span className="block font-semibold text-emerald-900">{row.payer_name}</span>
           <span className="block text-sm">{row.payer_type} · {row.pic_name ?? 'PIC belum ditetapkan'}</span>
           {row.total_contribution != null && <span className="block text-sm font-medium">
@@ -78,8 +78,9 @@ export default function PayerCrm({ client, workspace }: Scope) {
   </section>;
 }
 
-function PayerProfile({ client, workspace, payer }: Scope & { payer: string }) {
-  const [tab, setTab] = useState<typeof tabs[number]>('Profil Mitra');
+function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
+  payer: string; tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void;
+}) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
@@ -136,10 +137,6 @@ function PayerProfile({ client, workspace, payer }: Scope & { payer: string }) {
         <span className="block text-slate-600">Seluruh periode</span>
       </p>}
     </header>
-    <nav className="flex flex-wrap gap-2" aria-label="Menu profil penjamin">
-      {tabs.map((item) => <button key={item} className={control + (tab === item ? ' border-emerald-700 bg-emerald-50' : '')}
-        aria-pressed={tab === item} onClick={() => { setTab(item); setError(''); setMessage(''); }} disabled={busy}>{item}</button>)}
-    </nav>
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}
     {tab === 'Profil Mitra' && <form className="space-y-3" onSubmit={(event) => submit(event, 'profile')}>
@@ -171,7 +168,7 @@ function PayerProfile({ client, workspace, payer }: Scope & { payer: string }) {
       </li>)}</ul>
     </div>}
     {tab === 'Agenda Follow-up' && <div className="space-y-3">
-      <button className={control} onClick={() => setTab('Jejak Relasi')}>Catat interaksi dan follow-up</button>
+      <button className={control} onClick={() => onTabChange('Jejak Relasi')}>Catat interaksi dan follow-up</button>
       {profile.followups.length === 0 && <p className="text-sm">Belum ada tindak lanjut.</p>}
       <ul className="space-y-2">{profile.followups.map((item) => <li key={item.id} className="space-y-2 rounded-lg border p-3 text-sm">
         <p className="break-words font-semibold">{item.follow_up}</p>

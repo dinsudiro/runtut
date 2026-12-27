@@ -115,8 +115,8 @@ function validate(source: Source, mapping: Mapping): Preview {
   return preview;
 }
 
-export default function SimrsImport({ client, workspace, onSaved }: {
-  client: SupabaseClient; workspace: string; onSaved: () => void;
+export default function SimrsImport({ client, workspace }: {
+  client: SupabaseClient; workspace: string;
 }) {
   const [source, setSource] = useState<Source | null>(null);
   const [mapping, setMapping] = useState<Mapping | null>(null);
@@ -199,13 +199,11 @@ export default function SimrsImport({ client, workspace, onSaved }: {
     } finally {
       setSaved({ inserted, duplicates, confirmed: checked, attempted: preview.rows.length });
       controller.current = null; setBusy(false);
-      if (!abort.signal.aborted) onSaved();
     }
   }
 
   const missing = mapping && fields.some(([key,,, required]) => required && mapping[key] < 0);
-  return <details className="rounded-lg border border-slate-200 p-3">
-    <summary className="cursor-pointer text-sm font-semibold">Impor Excel SIMRS</summary>
+  return <section className="rounded-lg border border-slate-200 p-3" aria-label="Impor Excel SIMRS">
     <div className="mt-3 space-y-3 text-sm">
       <label className="block">File ekspor XLS rekap pasien perusahaan
         <input className="mt-1 block w-full" type="file" accept=".xls" disabled={busy}
@@ -251,5 +249,5 @@ export default function SimrsImport({ client, workspace, onSaved }: {
         </button>}
       </div>}
     </div>
-  </details>;
+  </section>;
 }

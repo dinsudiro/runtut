@@ -8,12 +8,12 @@ import WorkspaceSimrsRules from './WorkspaceSimrsRules';
 import { PicAccountSelect, picControl as control } from './PicAccounts';
 import { planUnits, readPlanWorkbook, type PlanKind, type PlanTarget } from './workspaceWorkbook';
 
-type Props = { client: SupabaseClient; workspace: string; userId: string; canManage: boolean };
+type Scope = { client: SupabaseClient; workspace: string; userId: string; canManage: boolean };
 type Actual = { volume: number; evidence: string; revision: number; updated_at: string };
 type SimrsActual = { mapped: boolean; rs_volume: number | null; rs_revenue: number | null; volume: number | null; revenue: number | null };
 type Target = PlanTarget & { runtut_plan_actuals: Actual | Actual[] | null };
 type Member = { id: string; name: string };
-const kinds: [PlanKind, string][] = [['service','Target Layanan'],['program','Proker Rutin'],['kpi','KPI Pendukung']];
+export const workspaceTargetKinds: [PlanKind, string][] = [['service','Target Layanan'],['program','Proker Rutin'],['kpi','KPI Pendukung']];
 const nf = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const money = (x: number | null | undefined) => x == null ? '—' : 'Rp' + nf.format(x);
 const count = (x: number | null | undefined, percent = false) => x == null ? '—' : nf.format(percent ? x * 100 : x) + (percent ? '%' : '');
@@ -52,7 +52,7 @@ function Metric({ label, actual, target, format = count, showProgress = true, ta
   </div>;
 }
 
-function Detail({ client, workspace, row, userId, canManage, manage, onClose, onSaved, simrs, onRefreshSimrs }: Props & {
+function Detail({ client, workspace, row, userId, canManage, manage, onClose, onSaved, simrs, onRefreshSimrs }: Scope & {
   row: Target; manage: boolean; onClose: () => void; onSaved: () => void; simrs?: SimrsActual; onRefreshSimrs: () => void;
 }) {
   const [pic, setPic] = useState(row.pic_id ?? '');
@@ -146,11 +146,11 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
   </section>;
 }
 
-export default function WorkspacePlan(props: Props) {
-  const { client, workspace, canManage } = props;
+export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
+  const { client, workspace, canManage, kind } = props;
+  const [manage, setManage] = useState(false);
   const [period, setPeriod] = useState('2027-01');
   const [unit, setUnit] = useState('');
-  const [kind, setKind] = useState<PlanKind>('service');
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 960px)').matches);
   useEffect(() => {
     const media = window.matchMedia('(min-width: 960px)');
@@ -160,10 +160,10 @@ export default function WorkspacePlan(props: Props) {
     return () => media.removeEventListener('change', update);
   }, []);
   const [layout, setLayout] = useState<'list' | 'board'>('list');
-  const [manage, setManage] = useState(false);
   const [attention, setAttention] = useState(false);
   const [rows, setRows] = useState<Target[] | null>(null);
   const [selected, setSelected] = useState<Target | null>(null);
+  useEffect(() => { setSelected(null); }, [kind, manage]);
   const [preview, setPreview] = useState<PlanTarget[] | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -245,7 +245,7 @@ export default function WorkspacePlan(props: Props) {
   const groupPending = pending.filter(row => row.kind === kind);
   const shown = attention ? groupPending : group;
   const activeCount = group.filter(isActive).length;
-  const view = kinds.find(([value]) => value === kind)?.[1];
+  const view = workspaceTargetKinds.find(([value]) => value === kind)?.[1];
   const details = (row: Target) => <Detail key={row.key} {...props} row={row} manage={manage} simrs={simrs[row.key]}
     onRefreshSimrs={() => reloadSimrs(n => n + 1)} onClose={() => setSelected(null)}
     onSaved={() => { setSelected(null); setRefresh(n => n + 1); setNotice('Perubahan disimpan.'); }} />;
@@ -297,17 +297,14 @@ export default function WorkspacePlan(props: Props) {
     { title: 'Tercapai', items: shown.filter(row => currentStatus(row, simrs[row.key]) === 'Tercapai') },
   ];
   return <section className="workspace-plan plan-shell" aria-label="Monitoring target">
-    <nav className="plan-side" aria-label="Kelompok target">
-      {kinds.map(([value,label]) => <button key={value} type="button"
-        aria-pressed={kind === value} onClick={() => { setKind(value); setSelected(null); }}>{label}</button>)}
-    </nav>
     <div className="plan-main space-y-5">
     <Card as="section" className="plan-toolbar" aria-label="Filter dan pengaturan">
       <div className="plan-toolbar-top">
         <div><h3>{manage ? 'Kelola Target' : 'Pantau capaian'}</h3>
           <p>{manage ? 'Susun alokasi dan tetapkan PIC per layanan.' : 'Target, aktual, dan progres tim per bulan.'}</p></div>
         {canManage && <Button variant={manage ? 'secondary' : 'primary'} aria-pressed={manage}
-          onClick={() => { setManage(!manage); setSelected(null); }}>{manage ? 'Kembali ke monitoring' : 'Kelola Target'}</Button>}
+          onClick={() => setManage(!manage)}>{manage ? 'Kembali ke monitoring' : 'Kelola Target'}</Button>}
+
       </div>
       <div className="plan-filters">
         <label>Periode<input type="month" value={period} onChange={e => { if (e.target.value) setPeriod(e.target.value); setSelected(null); }} /></label>
@@ -354,7 +351,7 @@ export default function WorkspacePlan(props: Props) {
         onClick={() => { setAttention(!attention); setSelected(null); }}>Perlu tindak lanjut ({groupPending.length})</Button>
     </div>
     <div className="plan-results-head">
-      <div><h3>{view}</h3>{rows && <p>{shown.length} ditampilkan · {activeCount} aktif{canManage ? ' · ' + (group.length - activeCount) + ' usulan' : ''}</p>}</div>
+      <div>{rows && <p>{shown.length} ditampilkan · {activeCount} aktif{canManage ? ' · ' + (group.length - activeCount) + ' usulan' : ''}</p>}</div>
       {kind === 'service' && <Button variant="ghost" size="sm" onClick={() => reloadSimrs(n => n + 1)}>Muat ulang aktual SIMRS</Button>}
     </div>
     {kind === 'service' && simrsError && <p role="alert" className="plan-notice">Aktual SIMRS gagal dimuat.</p>}

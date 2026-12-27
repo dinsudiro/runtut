@@ -1,10 +1,11 @@
-import PayerCrm from './PayerCrm';
-import WorkspacePlan from './WorkspacePlan';
+import PayerCrm, { payerProfileTabs, type PayerProfileTab } from './PayerCrm';
+import WorkspacePlan, { workspaceTargetKinds } from './WorkspacePlan';
+import type { PlanKind } from './workspaceWorkbook';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import SimrsImport from './SimrsImport';
 import PayerReference from './PayerReference';
-import { PicAccountSelect, PicClaims } from './PicAccounts';
+import { PicAccountSelect, PicClaims, type RequestStatus } from './PicAccounts';
 import TemanUcc, { AffiliatePicker, type Affiliate } from './TemanUcc';
 
 import TouchpointSetup, { TouchpointPicker, touchpointLabel, type Touchpoint } from './Touchpoints';
@@ -386,7 +387,6 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
 }
 
 function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClient; workspace: string; canEdit: boolean }) {
-  const [importVersion, setImportVersion] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
   const optionsRequest = useCallback((signal: AbortSignal) => filterOpen
     ? client.rpc('hospitalops_patient_filter_options', { target_workspace: workspace })
@@ -405,9 +405,6 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
   ] as const;
 
   return <>
-    {canEdit && <SimrsImport client={client} workspace={workspace} onSaved={() => {
-      setCursors([null]); setImportVersion((value) => value + 1); options.retry();
-    }} />}
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       if (invalidRange) return;
@@ -452,7 +449,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
           onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setCursors([null]); }}>Reset</button>}
       </div>
     </form>
-    <VisitPage key={JSON.stringify([filters, cursor, importVersion])} client={client} workspace={workspace}
+    <VisitPage key={JSON.stringify([filters, cursor])} client={client} workspace={workspace}
       canEdit={canEdit} onVisitChange={options.retry} filters={filters} cursor={cursor} pageNumber={cursors.length}
       previous={() => setCursors((current) => current.length > 1 ? current.slice(0, -1) : current)}
       next={(next) => setCursors((current) => current[current.length - 1] === next ? current : [...current, next])} />
@@ -467,6 +464,18 @@ const workspacePages = [
   ['reference', 'Setup Referensi'],
 ] as const;
 type WorkspacePage = typeof workspacePages[number][0];
+const references = [
+  ['payer', 'Penjamin'], ['procedure', 'Tindakan'], ['sample', 'Sample Rujukan'],
+  ['ucc', 'Teman UCC'], ['touchpoint', 'Campaign & Event'],
+] as const;
+const approvalViews: [RequestStatus, string][] = [
+  ['pending', 'Menunggu ACC'], ['approved', 'Riwayat disetujui'], ['rejected', 'Riwayat ditolak'],
+];
+type Submenu = { id: string; label: string; selected: boolean; choose: () => void };
+function submenu<T extends string>(items: readonly (readonly [T, string])[], active: T, change: (id: T) => void): Submenu[] {
+  return items.map(([id, label]) => ({ id, label, selected: id === active, choose: () => change(id) }));
+}
+
 
 export default function VisitDirectory({ client, userId, account }: { client: SupabaseClient; userId: string; account: ReactNode }) {
   const [page, setPage] = useState<WorkspacePage>('visits');
@@ -480,7 +489,12 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   }, []);
   const [chosen, choose] = useState('');
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
-  const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc' | 'touchpoint'>('payer');
+  const [referenceKind, setReferenceKind] = useState<typeof references[number][0]>('payer');
+  const [planKind, setPlanKind] = useState<PlanKind>('service');
+  const [visitPage, setVisitPage] = useState<'directory' | 'import'>('directory');
+  const [approvalView, setApprovalView] = useState<RequestStatus>('pending');
+  const [payer, setPayer] = useState<string | null>(null);
+  const [payerTab, setPayerTab] = useState<PayerProfileTab>('Profil Mitra');
   const request = useCallback(async (signal: AbortSignal) => {
     const claim = await client.rpc('runtut_claim_workspace_owner').abortSignal(signal);
     if (claim.error) return { data: null, error: claim.error };
@@ -497,18 +511,45 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const canEdit = membership?.role === 'owner';
   const active = page === 'reference' && !canEdit ? 'visits' : page;
   const claimsOpen = active === 'claims';
-  const title = workspacePages.find(([key]) => key === active)?.[1];
+  const importing = canEdit && visitPage === 'import';
+  const children: Record<WorkspacePage, Submenu[]> = {
+    plan: submenu(workspaceTargetKinds, planKind, setPlanKind),
+    visits: canEdit ? submenu([['directory', 'Daftar Kunjungan'], ['import', 'Impor Excel SIMRS']], visitPage, setVisitPage) : [],
+    claims: canEdit ? submenu(approvalViews, approvalView, setApprovalView) : [],
+    reference: canEdit ? submenu(references, referenceKind, setReferenceKind) : [],
+    crm: [
+      { id: 'portfolio', label: 'Portofolio Penjamin', selected: !payer, choose: () => setPayer(null) },
+      ...(payer ? submenu(payerProfileTabs.map(tab => [tab, tab] as const), payerTab, setPayerTab) : []),
+    ],
+  };
+  const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
   const navigation = <>
       <label className="runtut-workspace-picker">
         Workspace
-        <select value={workspace.id} onChange={(event) => { setApprovalVisit(null); choose(event.target.value); }}>
+        <select value={workspace.id} onChange={(event) => { setApprovalVisit(null); setPayer(null); choose(event.target.value); }}>
           {workspaces?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
         </select>
       </label>
       <nav className="runtut-menu" aria-label="Navigasi utama">
-        {workspacePages.filter(([key]) => key !== 'reference' || canEdit).map(([key,label]) =>
-          <button type="button" key={key} aria-current={active === key ? 'page' : undefined}
-            onClick={() => { menuDialog.current?.close(); setApprovalVisit(null); setPage(key); }}>{label}</button>)}
+        {workspacePages.filter(([key]) => key !== 'reference' || canEdit).map(([key,label]) => (
+          <div key={key} className="runtut-menu-group">
+            <button type="button" aria-current={active === key ? (children[key].length ? 'true' : 'page') : undefined}
+              aria-expanded={children[key].length ? active === key : undefined}
+              onClick={() => {
+                if (!children[key].length) menuDialog.current?.close();
+                setApprovalVisit(null);
+                setPage(key);
+              }}>{label}</button>
+            {active === key && !!children[key].length && <ul className="runtut-submenu">
+              {children[key].map(item => <li key={item.id}>
+                <button type="button" aria-current={item.selected ? 'page' : undefined}
+                  onClick={() => { item.choose(); setApprovalVisit(null); menuDialog.current?.close(); }}>
+                  {item.label}
+                </button>
+              </li>)}
+            </ul>}
+          </div>
+        ))}
       </nav>
   </>;
   return <div className="runtut-shell">
@@ -539,24 +580,17 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       </div>
     </dialog>
     <section className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
-    {active === 'plan' ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} /> : claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
+    {active === 'plan' ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={planKind} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
+      onSelect={value => { setPayerTab('Profil Mitra'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} /> : claimsOpen ? <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={setApprovalVisit} /> : active === 'reference'
-      ? <>
-        <nav aria-label="Jenis referensi" className="plan-segments">
-          <button type="button" aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
-          <button type="button" aria-pressed={referenceKind === 'procedure'} onClick={() => setReferenceKind('procedure')}>Tindakan</button>
-          <button type="button" aria-pressed={referenceKind === 'sample'} onClick={() => setReferenceKind('sample')}>Sample Rujukan</button>
-          <button type="button" aria-pressed={referenceKind === 'ucc'} onClick={() => setReferenceKind('ucc')}>Teman UCC</button>
-          <button type="button" aria-pressed={referenceKind === 'touchpoint'}
-            onClick={() => setReferenceKind('touchpoint')}>Campaign &amp; Event</button>
-        </nav>
-        {referenceKind === 'touchpoint'
-          ? <TouchpointSetup key={workspace.id} client={client} workspace={workspace.id} />
-          : referenceKind === 'ucc'
+      ? referenceKind === 'touchpoint'
+        ? <TouchpointSetup key={workspace.id} client={client} workspace={workspace.id} />
+        : referenceKind === 'ucc'
           ? <TemanUcc key={workspace.id} client={client} workspace={workspace.id} />
-          : <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />}
-      </>
-      : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
+          : <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />
+      : importing
+        ? <SimrsImport key={workspace.id} client={client} workspace={workspace.id} />
+        : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
     {claimsOpen && approvalVisit && <VisitDetail key={approvalVisit} client={client} workspace={workspace.id}
       id={approvalVisit} canEdit={canEdit} startEditing onClose={() => setApprovalVisit(null)} onChange={() => {}} />}
     </section>

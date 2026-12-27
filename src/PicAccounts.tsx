@@ -41,7 +41,7 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
   </div>;
 }
 
-type RequestStatus = 'pending' | 'approved' | 'rejected';
+export type RequestStatus = 'pending' | 'approved' | 'rejected';
 const statusLabel: Record<RequestStatus, string> = {
   pending: 'Menunggu ACC', approved: 'Disetujui', rejected: 'Ditolak',
 };
@@ -79,9 +79,8 @@ function ClaimDetails({ row }: { row: Claim }) {
     </div>)}
   </dl>;
 }
-export function PicClaims({ client, workspace, canManage, onOpenVisit }: Scope & { canManage: boolean; onOpenVisit: (id: string) => void }) {
+export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: Scope & { canManage: boolean; view: RequestStatus; onOpenVisit: (id: string) => void }) {
   const [uccRows, setUccRows] = useState<UccRequest[]>([]);
-  const [view, setView] = useState<RequestStatus>('pending');
   const [rows, setRows] = useState<Claim[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -144,16 +143,6 @@ export function PicClaims({ client, workspace, canManage, onOpenVisit }: Scope &
     </p>;
   }
   return <section className="space-y-4" aria-label="Approval">
-    {canManage && <label className="flex flex-wrap items-center gap-2 text-sm">
-      Status pengajuan
-      <select className={picControl} value={view} disabled={busy} onChange={(event) => {
-        setRows(null); setDecision(null); setError(''); setView(event.target.value as RequestStatus);
-      }}>
-        <option value="pending">Menunggu ACC</option>
-        <option value="approved">Riwayat disetujui</option>
-        <option value="rejected">Riwayat ditolak</option>
-      </select>
-    </label>}
     {message && <p role="status">{message}</p>}
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
       {!rows && <button className={picControl} onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</button>}
