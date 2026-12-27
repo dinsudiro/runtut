@@ -11,6 +11,8 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [register, setRegister] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, current) => {
@@ -26,10 +28,16 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
     setPending(true);
     setError('');
     try {
-      const { error } = await client.auth.signInWithPassword({
-        email: String(fields.get('email')).trim(),
-        password: String(fields.get('password')),
-      });
+      const credentials = { email: String(fields.get('email')).trim(), password: String(fields.get('password')) };
+      if (register) {
+        const { error } = await client.auth.signUp({
+          ...credentials, options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL },
+        });
+        if (error) setError('Pendaftaran gagal. Periksa email dan gunakan kata sandi yang memenuhi ketentuan.');
+        else { setNotice('Periksa email untuk konfirmasi akun, lalu masuk ke Runtut.'); setRegister(false); }
+        return;
+      }
+      const { error } = await client.auth.signInWithPassword(credentials);
       if (error) {
         setError(error.code === 'invalid_credentials'
           ? 'Email atau kata sandi salah.'
@@ -75,13 +83,17 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
           </div>
           <div>
             <label htmlFor="password" className="font-medium">Kata sandi</label>
-            <input className={input} id="password" name="password" type="password" autoComplete="current-password" required />
+            <input className={input} id="password" name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required />
           </div>
           <button className={`${button} w-full`} type="submit" disabled={pending}>
-            {pending ? 'Masuk…' : 'Masuk'}
+            {pending ? 'Memproses…' : register ? 'Daftar akun' : 'Masuk'}
+          </button>
+          <button type="button" className="text-sm font-medium text-brand-900 underline" onClick={() => { setRegister(!register); setError(''); setNotice(''); }}>
+            {register ? 'Kembali ke masuk' : 'Daftar akun Runtut'}
           </button>
         </form>
       )}
+      {notice && <p role="status" className="mt-4 text-sm">{notice}</p>}
       {error && <p className="mt-4 text-sm text-red-800" role="alert">{error}</p>}
     </>
   );
