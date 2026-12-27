@@ -65,7 +65,7 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
           <button className={button} type="button" onClick={signOut} disabled={pending}>
             {pending ? 'Keluar…' : 'Keluar'}
           </button>
-          <VisitDirectory key={session.user.id} client={client} />
+          <VisitDirectory key={session.user.id} client={client} userId={session.user.id} />
         </div>
       ) : (
         <form className="max-w-md space-y-4" onSubmit={signIn}>
