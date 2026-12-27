@@ -499,6 +499,8 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const request = useCallback(async (signal: AbortSignal) => {
     const claim = await client.rpc('runtut_claim_workspace_owner').abortSignal(signal);
     if (claim.error) return { data: null, error: claim.error };
+    const membershipClaim = await client.rpc('runtut_claim_team_membership').abortSignal(signal);
+    if (membershipClaim.error) return { data: null, error: membershipClaim.error };
     return client.from('hospitalops_workspace_members')
       .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal);
   }, [client]);
@@ -544,7 +546,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
     claims: canEdit ? submenu(approvalViews, approvalView, setApprovalView) : [],
     reference: submenu([
       ...(allowed.references ? references : []),
-      ...(access.admin ? [['rbac', 'Aturan Akses (RBAC)'] as const] : []),
+      ...(access.admin ? [['rbac', 'Kelola Anggota Tim'] as const] : []),
     ], referenceView, setReferenceKind),
     crm: [
       { id: 'portfolio', label: 'Portofolio Penjamin', selected: !payer, choose: () => setPayer(null) },
