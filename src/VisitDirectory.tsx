@@ -1,5 +1,6 @@
 import PayerCrm, { payerProfileTabs, type PayerProfileTab } from './PayerCrm';
 import WorkspacePlan, { workspaceTargetKinds } from './WorkspacePlan';
+import WorkspaceRbac, { type WorkspaceAccess } from './WorkspaceRbac';
 import type { PlanKind } from './workspaceWorkbook';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -489,7 +490,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   }, []);
   const [chosen, choose] = useState('');
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
-  const [referenceKind, setReferenceKind] = useState<typeof references[number][0]>('payer');
+  const [referenceKind, setReferenceKind] = useState<typeof references[number][0] | 'rbac'>('payer');
   const [planKind, setPlanKind] = useState<PlanKind>('service');
   const [visitPage, setVisitPage] = useState<'directory' | 'import'>('directory');
   const [approvalView, setApprovalView] = useState<RequestStatus>('pending');
@@ -502,21 +503,49 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal);
   }, [client]);
   const { data, pending, error, retry } = useQuery(request);
+  const workspaces = data?.filter(item => item.hospitalops_workspaces?.name !== 'Runtut Demo Sintetis');
+  const membership = workspaces?.find(item => item.hospitalops_workspaces?.id === chosen) ?? workspaces?.[0];
+  const workspace = membership?.hospitalops_workspaces;
+  const workspaceId = workspace?.id;
+  const [accessResult, setAccessResult] = useState<{ id: string; access: WorkspaceAccess | null }>();
+  const [accessVersion, reloadAccess] = useState(0);
+  useEffect(() => {
+    if (!workspaceId) return;
+    const abort = new AbortController();
+    void Promise.resolve(client.rpc('runtut_feature_access', { w: workspaceId })
+      .returns<WorkspaceAccess>().abortSignal(abort.signal)).then(result => {
+      if (!abort.signal.aborted) setAccessResult({ id: workspaceId, access: result.error ? null : result.data });
+    }).catch(() => { if (!abort.signal.aborted) setAccessResult({ id: workspaceId, access: null }); });
+    return () => abort.abort();
+  }, [client, workspaceId, accessVersion]);
   if (pending) return <p role="status">Memuat workspace…</p>;
   if (error) return <div className="runtut-content"><LoadError message="Workspace gagal dimuat." retry={retry} />{account}</div>;
-  const workspaces = data?.filter(item => item.hospitalops_workspaces?.name !== 'Runtut Demo Sintetis');
-  const membership = workspaces?.find((item) => item.hospitalops_workspaces?.id === chosen) ?? workspaces?.[0];
-  const workspace = membership?.hospitalops_workspaces;
   if (!workspace) return <div className="runtut-content"><p>Akun ini belum punya akses ke workspace.</p>{account}</div>;
+  if (accessResult?.id !== workspace.id) return <p role="status">Memuat izin fitur…</p>;
+  const access = accessResult.access;
+  if (!access) return <div className="runtut-content"><LoadError message="Izin fitur gagal dimuat." retry={() => reloadAccess(n => n + 1)} />{account}</div>;
   const canEdit = membership?.role === 'owner';
-  const active = page === 'reference' && !canEdit ? 'visits' : page;
+  const allowed = access.features;
+  const visiblePages = workspacePages.filter(([key]) =>
+    key === 'reference' ? allowed.references || access.admin
+    : key === 'visits' ? allowed.visits || allowed.import
+    : key === 'claims' ? allowed.approvals : allowed[key]);
+  const active = visiblePages.some(([key]) => key === page) ? page : visiblePages[0]?.[0];
+  if (!active) return <div className="runtut-content"><p>Belum ada fitur yang diizinkan untuk akun ini.</p>{account}</div>;
   const claimsOpen = active === 'claims';
-  const importing = canEdit && visitPage === 'import';
+  const importing = allowed.import && (visitPage === 'import' || !allowed.visits);
+  const referenceView = allowed.references ? referenceKind : 'rbac';
+  const visitItems: ['directory' | 'import', string][] = [];
+  if (allowed.visits) visitItems.push(['directory', 'Daftar Kunjungan']);
+  if (allowed.import) visitItems.push(['import', 'Impor Excel SIMRS']);
   const children: Record<WorkspacePage, Submenu[]> = {
     plan: submenu(workspaceTargetKinds, planKind, setPlanKind),
-    visits: canEdit ? submenu([['directory', 'Daftar Kunjungan'], ['import', 'Impor Excel SIMRS']], visitPage, setVisitPage) : [],
+    visits: allowed.import ? submenu(visitItems, importing ? 'import' : 'directory', setVisitPage) : [],
     claims: canEdit ? submenu(approvalViews, approvalView, setApprovalView) : [],
-    reference: canEdit ? submenu(references, referenceKind, setReferenceKind) : [],
+    reference: submenu([
+      ...(allowed.references ? references : []),
+      ...(access.admin ? [['rbac', 'Aturan Akses (RBAC)'] as const] : []),
+    ], referenceView, setReferenceKind),
     crm: [
       { id: 'portfolio', label: 'Portofolio Penjamin', selected: !payer, choose: () => setPayer(null) },
       ...(payer ? submenu(payerProfileTabs.map(tab => [tab, tab] as const), payerTab, setPayerTab) : []),
@@ -531,7 +560,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
         </select>
       </label>
       <nav className="runtut-menu" aria-label="Navigasi utama">
-        {workspacePages.filter(([key]) => key !== 'reference' || canEdit).map(([key,label]) => (
+        {visiblePages.map(([key,label]) => (
           <div key={key} className="runtut-menu-group">
             <button type="button" aria-current={active === key ? (children[key].length ? 'true' : 'page') : undefined}
               aria-expanded={children[key].length ? active === key : undefined}
@@ -582,16 +611,18 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
     <section className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
     {active === 'plan' ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={planKind} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
       onSelect={value => { setPayerTab('Profil Mitra'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} /> : claimsOpen ? <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
-      onOpenVisit={setApprovalVisit} /> : active === 'reference'
-      ? referenceKind === 'touchpoint'
+      onOpenVisit={id => { if (allowed.visits) setApprovalVisit(id); }} /> : active === 'reference'
+      ? referenceView === 'rbac'
+        ? <WorkspaceRbac key={workspace.id} client={client} workspace={workspace.id} userId={userId} onChange={() => reloadAccess(n => n + 1)} />
+        : referenceView === 'touchpoint'
         ? <TouchpointSetup key={workspace.id} client={client} workspace={workspace.id} />
-        : referenceKind === 'ucc'
+        : referenceView === 'ucc'
           ? <TemanUcc key={workspace.id} client={client} workspace={workspace.id} />
-          : <PayerReference key={workspace.id + referenceKind} kind={referenceKind} client={client} workspace={workspace.id} />
+          : <PayerReference key={workspace.id + referenceView} kind={referenceView} client={client} workspace={workspace.id} />
       : importing
         ? <SimrsImport key={workspace.id} client={client} workspace={workspace.id} />
         : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
-    {claimsOpen && approvalVisit && <VisitDetail key={approvalVisit} client={client} workspace={workspace.id}
+    {claimsOpen && allowed.visits && approvalVisit && <VisitDetail key={approvalVisit} client={client} workspace={workspace.id}
       id={approvalVisit} canEdit={canEdit} startEditing onClose={() => setApprovalVisit(null)} onChange={() => {}} />}
     </section>
   </div>;
