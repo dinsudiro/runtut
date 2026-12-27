@@ -470,6 +470,14 @@ type WorkspacePage = typeof workspacePages[number][0];
 
 export default function VisitDirectory({ client, userId }: { client: SupabaseClient; userId: string }) {
   const [page, setPage] = useState<WorkspacePage>('visits');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 880px)');
+    const closeOnDesktop = () => { if (desktop.matches) menuDialog.current?.close(); };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
   const [chosen, choose] = useState('');
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
   const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc' | 'touchpoint'>('payer');
@@ -490,8 +498,7 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
   const active = page === 'reference' && !canEdit ? 'visits' : page;
   const claimsOpen = active === 'claims';
   const title = workspacePages.find(([key]) => key === active)?.[1];
-  return <div className="runtut-shell">
-    <aside className="runtut-sidebar">
+  const navigation = <>
       <label className="runtut-workspace-picker">
         Workspace
         <select value={workspace.id} onChange={(event) => { setApprovalVisit(null); choose(event.target.value); }}>
@@ -501,11 +508,37 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
       <nav className="runtut-menu" aria-label="Navigasi utama">
         {workspacePages.filter(([key]) => key !== 'reference' || canEdit).map(([key,label]) =>
           <button type="button" key={key} aria-current={active === key ? 'page' : undefined}
-            onClick={() => { setApprovalVisit(null); setPage(key); }}>{label}</button>)}
+            onClick={() => { menuDialog.current?.close(); setApprovalVisit(null); setPage(key); }}>{label}</button>)}
       </nav>
-    </aside>
+  </>;
+  return <div className="runtut-shell">
+    <aside className="runtut-sidebar">{navigation}</aside>
+    <dialog id="runtut-mobile-menu" className="runtut-mobile-drawer" ref={menuDialog}
+      aria-labelledby="runtut-menu-title" onClose={() => setMenuOpen(false)}
+      onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+      <div className="runtut-drawer-panel">
+        <header className="runtut-drawer-heading">
+          <h2 id="runtut-menu-title">Menu Runtut</h2>
+          <button className={control} type="button" onClick={() => menuDialog.current?.close()}>Tutup</button>
+        </header>
+        {navigation}
+      </div>
+    </dialog>
     <section className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
-      <header className="runtut-page-heading"><h2 id="runtut-page-title">{title}</h2></header>
+      <header className="runtut-page-heading">
+        <button type="button" className="runtut-mobile-toggle" aria-haspopup="dialog"
+          aria-controls="runtut-mobile-menu" aria-expanded={menuOpen}
+          onClick={() => {
+            const dialog = menuDialog.current;
+            if (dialog && !dialog.open) { dialog.showModal(); setMenuOpen(true); }
+          }}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
+          </svg>
+          Menu
+        </button>
+        <h2 id="runtut-page-title">{title}</h2>
+      </header>
     {active === 'plan' ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} /> : claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={setApprovalVisit} /> : active === 'reference'
       ? <>
