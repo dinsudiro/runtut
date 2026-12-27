@@ -459,12 +459,18 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
   </>;
 }
 
+const workspacePages = [
+  ['plan', 'My Workspace'],
+  ['visits', 'Kunjungan'],
+  ['claims', 'Approval'],
+  ['crm', 'CRM Penjamin'],
+  ['reference', 'Setup Referensi'],
+] as const;
+type WorkspacePage = typeof workspacePages[number][0];
+
 export default function VisitDirectory({ client, userId }: { client: SupabaseClient; userId: string }) {
-  const [showPlan, setShowPlan] = useState(false);
+  const [page, setPage] = useState<WorkspacePage>('visits');
   const [chosen, choose] = useState('');
-  const [showReference, setShowReference] = useState(false);
-  const [showClaims, setShowClaims] = useState(false);
-  const [showCrm, setShowCrm] = useState(false);
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
   const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc' | 'touchpoint'>('payer');
   const request = useCallback(async (signal: AbortSignal) => {
@@ -481,41 +487,34 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
   const workspace = membership?.hospitalops_workspaces;
   if (!workspace) return <p>Akun ini belum punya akses ke workspace.</p>;
   const canEdit = membership?.role === 'owner';
-  const referenceOpen = canEdit && showReference;
-  const claimsOpen = showClaims;
-  return <section className="space-y-4 border-t border-slate-200 pt-5">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-semibold">{showPlan ? 'My Workspace' : showCrm ? 'CRM Penjamin' : claimsOpen ? 'Approval' : referenceOpen ? 'Setup Referensi' : 'Kunjungan'}</h2>
-      <div className="flex flex-wrap gap-2">
-        <button className={control} onClick={() => { setShowReference(false); setShowClaims(false); setShowCrm(false); setShowPlan(!showPlan); }}>
-          {showPlan ? 'Kembali ke Kunjungan' : 'My Workspace'}
-        </button>
-        {canEdit && <button className={control} onClick={() => { setShowPlan(false); setShowClaims(false); setShowCrm(false); setShowReference(!showReference); }}>
-          {referenceOpen ? 'Kembali ke Kunjungan' : 'Setup Referensi'}
-        </button>}
-        <button className={control} onClick={() => { setShowPlan(false); setShowReference(false); setShowCrm(false); setShowClaims(!showClaims); }}>
-          {claimsOpen ? 'Kembali ke Kunjungan' : 'Approval'}
-        </button>
-        <button className={control} onClick={() => { setShowPlan(false); setShowReference(false); setShowClaims(false); setShowCrm(!showCrm); }}>
-          {showCrm ? 'Kembali ke Kunjungan' : 'Relasi Penjamin'}
-        </button>
-      </div>
-    </div>
-    <label className="flex flex-wrap items-center gap-2 text-sm">
-      Workspace
-      <select className={control} value={workspace.id} onChange={(event) => { setApprovalVisit(null); choose(event.target.value); }}>
-        {workspaces?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
-      </select>
-    </label>
-    {showPlan ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} /> : showCrm ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} /> : claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
-      onOpenVisit={setApprovalVisit} /> : referenceOpen
+  const active = page === 'reference' && !canEdit ? 'visits' : page;
+  const claimsOpen = active === 'claims';
+  const title = workspacePages.find(([key]) => key === active)?.[1];
+  return <div className="runtut-shell">
+    <aside className="runtut-sidebar">
+      <label className="runtut-workspace-picker">
+        Workspace
+        <select value={workspace.id} onChange={(event) => { setApprovalVisit(null); choose(event.target.value); }}>
+          {workspaces?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
+        </select>
+      </label>
+      <nav className="runtut-menu" aria-label="Navigasi utama">
+        {workspacePages.filter(([key]) => key !== 'reference' || canEdit).map(([key,label]) =>
+          <button type="button" key={key} aria-current={active === key ? 'page' : undefined}
+            onClick={() => { setApprovalVisit(null); setPage(key); }}>{label}</button>)}
+      </nav>
+    </aside>
+    <section className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
+      <header className="runtut-page-heading"><h2 id="runtut-page-title">{title}</h2></header>
+    {active === 'plan' ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} /> : claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
+      onOpenVisit={setApprovalVisit} /> : active === 'reference'
       ? <>
-        <nav aria-label="Jenis referensi" className="flex flex-wrap gap-2">
-          <button className={control} aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
-          <button className={control} aria-pressed={referenceKind === 'procedure'} onClick={() => setReferenceKind('procedure')}>Tindakan</button>
-          <button className={control} aria-pressed={referenceKind === 'sample'} onClick={() => setReferenceKind('sample')}>Sample Rujukan</button>
-          <button className={control} aria-pressed={referenceKind === 'ucc'} onClick={() => setReferenceKind('ucc')}>Teman UCC</button>
-          <button className={control} aria-pressed={referenceKind === 'touchpoint'}
+        <nav aria-label="Jenis referensi" className="plan-segments">
+          <button type="button" aria-pressed={referenceKind === 'payer'} onClick={() => setReferenceKind('payer')}>Penjamin</button>
+          <button type="button" aria-pressed={referenceKind === 'procedure'} onClick={() => setReferenceKind('procedure')}>Tindakan</button>
+          <button type="button" aria-pressed={referenceKind === 'sample'} onClick={() => setReferenceKind('sample')}>Sample Rujukan</button>
+          <button type="button" aria-pressed={referenceKind === 'ucc'} onClick={() => setReferenceKind('ucc')}>Teman UCC</button>
+          <button type="button" aria-pressed={referenceKind === 'touchpoint'}
             onClick={() => setReferenceKind('touchpoint')}>Campaign &amp; Event</button>
         </nav>
         {referenceKind === 'touchpoint'
@@ -527,5 +526,6 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
       : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
     {claimsOpen && approvalVisit && <VisitDetail key={approvalVisit} client={client} workspace={workspace.id}
       id={approvalVisit} canEdit={canEdit} startEditing onClose={() => setApprovalVisit(null)} onChange={() => {}} />}
-  </section>;
+    </section>
+  </div>;
 }

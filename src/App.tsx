@@ -2,8 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import VisitDirectory from './VisitDirectory';
+import { Button } from './components/affectui/button-clean';
 
-const button = 'rounded-lg bg-brand-900 px-4 py-2.5 font-semibold text-white disabled:opacity-60';
 const input = 'mt-1.5 w-full rounded-lg border border-slate-400 px-3 py-2.5';
 
 function AuthScreen({ client }: { client: SupabaseClient }) {
@@ -68,15 +68,17 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
   return (
     <>
       {session ? (
-        <div className="space-y-5">
-          <p>Masuk sebagai <strong className="break-all">{session.user.user_metadata?.full_name || session.user.email}</strong></p>
-          <button className={button} type="button" onClick={signOut} disabled={pending}>
-            {pending ? 'Keluar…' : 'Keluar'}
-          </button>
+        <div className="runtut-session">
+          <header className="runtut-account">
+            <h1>Runtut</h1>
+            <div><strong className="break-all">{session.user.user_metadata?.full_name || session.user.email}</strong>
+              <Button variant="secondary" size="sm" type="button" onClick={signOut} loading={pending} disabled={pending}>Keluar</Button></div>
+          </header>
           <VisitDirectory key={session.user.id} client={client} userId={session.user.id} />
         </div>
       ) : (
-        <form className="max-w-md space-y-4" onSubmit={signIn}>
+        <form className="runtut-login space-y-4" onSubmit={signIn}>
+          <h1>Runtut</h1>
           <div>
             <label htmlFor="email" className="font-medium">Email</label>
             <input className={input} id="email" name="email" type="email" autoComplete="username" required />
@@ -85,9 +87,9 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
             <label htmlFor="password" className="font-medium">Kata sandi</label>
             <input className={input} id="password" name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required />
           </div>
-          <button className={`${button} w-full`} type="submit" disabled={pending}>
+          <Button className="w-full" type="submit" loading={pending} disabled={pending}>
             {pending ? 'Memproses…' : register ? 'Daftar akun' : 'Masuk'}
-          </button>
+          </Button>
           <button type="button" className="text-sm font-medium text-brand-900 underline" onClick={() => { setRegister(!register); setError(''); setNotice(''); }}>
             {register ? 'Kembali ke masuk' : 'Daftar akun Runtut'}
           </button>
@@ -101,13 +103,12 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
 
 export default function App() {
   return (
-    <main className="grid min-h-dvh place-items-center bg-slate-100 px-4 py-8 text-slate-900">
-      <section className="w-full max-w-4xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="mb-6 text-3xl font-semibold text-brand-900">Runtut</h1>
+    <main className="runtut-app">
+      <div className="runtut-frame">
         {supabase ? <AuthScreen client={supabase} /> : (
           <p role="status">Koneksi Supabase belum dikonfigurasi.</p>
         )}
-      </section>
+      </div>
     </main>
   );
 }
