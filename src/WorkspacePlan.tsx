@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import WorkspaceSimrsRules from './WorkspaceSimrsRules';
 import { PicAccountSelect, picControl as control } from './PicAccounts';
 import { planUnits, readPlanWorkbook, type PlanKind, type PlanTarget } from './workspaceWorkbook';
 
 type Props = { client: SupabaseClient; workspace: string; userId: string; canManage: boolean };
 type Actual = { volume: number; evidence: string; revision: number; updated_at: string };
+type SimrsActual = { mapped: boolean; rs_volume: number | null; rs_revenue: number | null; volume: number | null; revenue: number | null };
 type Target = PlanTarget & { runtut_plan_actuals: Actual | Actual[] | null };
 type Member = { id: string; name: string };
 const kinds: [PlanKind, string][] = [['service','Target Layanan'],['program','Proker Rutin'],['kpi','KPI Pendukung']];
@@ -13,9 +15,14 @@ const money = (x: number | null | undefined) => x == null ? '—' : 'Rp' + nf.fo
 const count = (x: number | null | undefined, percent = false) => x == null ? '—' : nf.format(percent ? x * 100 : x) + (percent ? '%' : '');
 const actualOf = (row: Target) => Array.isArray(row.runtut_plan_actuals) ? row.runtut_plan_actuals[0] : row.runtut_plan_actuals ?? undefined;
 const isActive = (row: Target) => row.active && !!row.pic_id;
-function currentStatus(row: Target) {
+function currentStatus(row: Target, simrs?: SimrsActual) {
   if (!row.pic_id) return 'PIC belum ditetapkan';
   if (!isActive(row)) return 'Usulan';
+  if (simrs?.mapped) {
+    if (simrs.volume == null || simrs.revenue == null) return 'Aktual PIC belum teratribusi';
+    return simrs.volume < (row.volume ?? 0) || simrs.revenue < (row.revenue ?? 0)
+      ? 'Ada sisa target' : 'Tercapai';
+  }
   const actual = actualOf(row);
   if (!actual || (row.kind === 'service' && row.actual_finance == null)) return 'Belum di-update';
   return (row.volume != null && actual.volume < row.volume) ||
@@ -27,21 +34,25 @@ function progress(actual: number | null | undefined, target: number | null, form
     + (actual != null && target != null && target > 0 ? ' · ' + nf.format(actual / target * 100) + '%' : '');
 }
 
-function Detail({ client, workspace, row, userId, canManage, manage, onClose, onSaved }: Props & {
-  row: Target; manage: boolean; onClose: () => void; onSaved: () => void;
+function Detail({ client, workspace, row, userId, canManage, manage, onClose, onSaved, simrs, onRefreshSimrs }: Props & {
+  row: Target; manage: boolean; onClose: () => void; onSaved: () => void; simrs?: SimrsActual; onRefreshSimrs: () => void;
 }) {
   const [pic, setPic] = useState(row.pic_id ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const actual = actualOf(row);
   const editing = manage && canManage;
-  const canRecord = isActive(row) && (canManage || (row.kind !== 'service' && row.pic_id === userId));
+  const canRecord = !simrs?.mapped && isActive(row) && (canManage || (row.kind !== 'service' && row.pic_id === userId));
   const percent = row.measure === '%';
+  const serviceLine = row.kind === 'service' ? Number((JSON.parse(row.key) as string[])[2]) : 0;
+  const shownVolume = simrs?.mapped ? simrs.volume : actual?.volume;
+  const shownRevenue = simrs?.mapped ? simrs.revenue : row.actual_finance;
   const details = row.kind === 'service'
     ? [['Target RS', count(row.rs_volume) + ' · ' + money(row.rs_revenue)],
       ['Direktorat Marketing', count(row.volume) + ' · ' + money(row.revenue)],
-      ['Sisa volume', actual && row.volume != null ? count(Math.max(0, row.volume - actual.volume)) : '—'],
-      ['Sisa revenue', row.actual_finance != null && row.revenue != null ? money(Math.max(0, row.revenue - row.actual_finance)) : '—']]
+      ['Aktual RS SIMRS', simrs?.mapped && canManage ? count(simrs.rs_volume) + ' · ' + money(simrs.rs_revenue) : null],
+      ['Sisa volume', shownVolume != null && row.volume != null ? count(Math.max(0, row.volume - shownVolume)) : '—'],
+      ['Sisa revenue', shownRevenue != null && row.revenue != null ? money(Math.max(0, row.revenue - shownRevenue)) : '—']]
     : [['Indikator', row.indicator], ['Pagu', row.kind === 'program' ? money(row.budget) : null],
       ['Pendukung', row.support], ['Target terkait', row.related]];
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -85,11 +96,13 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
       <button className={control} type="button" onClick={onClose}>Tutup detail</button>
     </div>
     <dl className="grid gap-3 text-sm sm:grid-cols-2">
-      {[...details, ['Unit', row.unit], ['PIC usulan', row.suggested_pic], ['Status', currentStatus(row)],
-        ['Sumber aktual', row.source], ['Sumber keuangan', row.finance_source], ['Bukti terakhir', actual?.evidence],
-        ['Update terakhir', actual ? new Date(actual.updated_at).toLocaleString('id-ID') : null]]
+      {[...details, ['Unit', row.unit], ['PIC usulan', row.suggested_pic], ['Status', currentStatus(row, simrs)], ['Aktual otomatis', row.kind === 'service' ? simrs?.mapped ? 'SIMRS berdasarkan tanggal keluar dan atribusi PIC' : 'Aturan SIMRS belum terpasang' : null],
+        ['Sumber aktual', row.source], ['Sumber keuangan', row.finance_source], ['Bukti manual terakhir', simrs?.mapped ? null : actual?.evidence],
+        ['Update manual terakhir', actual && !simrs?.mapped ? new Date(actual.updated_at).toLocaleString('id-ID') : null]]
         .filter(([, value]) => value).map(([name, value]) => <div key={name}><dt className="text-slate-600">{name}</dt><dd className="break-words font-medium">{value}</dd></div>)}
     </dl>
+    {editing && serviceLine >= 21 && serviceLine <= 41 && serviceLine !== 36 &&
+      <WorkspaceSimrsRules client={client} workspace={workspace} line={serviceLine} onChange={onRefreshSimrs} />}
     {(editing || canRecord) && <form className="grid gap-3 border-t border-slate-200 pt-3" onSubmit={save}>
       {editing && <PicAccountSelect client={client} workspace={workspace} value={pic} label="Akun PIC"
         disabled={busy} emptyLabel="Pilih akun PIC" onChange={setPic} />}
@@ -129,6 +142,9 @@ export default function WorkspacePlan(props: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [simrs, setSimrs] = useState<Record<string, SimrsActual>>({});
+  const [simrsError, setSimrsError] = useState(false);
+  const [simrsRefresh, reloadSimrs] = useState(0);
   const [coordinators, setCoordinators] = useState<Record<string, string>>({});
   const [memberNames, setMemberNames] = useState<Record<string, string>>({});
 
@@ -145,6 +161,18 @@ export default function WorkspacePlan(props: Props) {
     }).catch(() => { if (!controller.signal.aborted) setError('Target workspace gagal dimuat.'); });
     return () => controller.abort();
   }, [client, workspace, period, unit, refresh]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setSimrs({}); setSimrsError(false);
+    void Promise.resolve(client.rpc('runtut_plan_simrs_actual', { p_workspace: workspace, p_period: period + '-01' })
+      .returns<Record<string, SimrsActual>>().abortSignal(controller.signal)).then(result => {
+      if (controller.signal.aborted) return;
+      if (result.error) setSimrsError(true);
+      else setSimrs(result.data ?? {});
+    }).catch(() => { if (!controller.signal.aborted) setSimrsError(true); });
+    return () => controller.abort();
+  }, [client, workspace, period, refresh, simrsRefresh]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -185,7 +213,7 @@ export default function WorkspacePlan(props: Props) {
     } catch { setNotice('Koordinator gagal disimpan.'); }
     finally { setBusy(false); }
   }
-  const pending = rows?.filter(row => isActive(row) && currentStatus(row) !== 'Tercapai') ?? [];
+  const pending = rows?.filter(row => isActive(row) && currentStatus(row, simrs[row.key]) !== 'Tercapai') ?? [];
   const shown = rows?.filter(row => row.kind === kind && (!attention || pending.includes(row))) ?? [];
   return <section className="space-y-4" aria-label="Monitoring target">
     <div className="flex flex-wrap items-center gap-2">
@@ -218,6 +246,10 @@ export default function WorkspacePlan(props: Props) {
           disabled={busy} emptyLabel="Pilih koordinator" onChange={id => void setCoordinator(group, id)} />)}</div>
       </details>
     </div>}
+    {kind === 'service' && <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span>{simrsError ? 'Aktual SIMRS gagal dimuat.' : 'Aktual SIMRS mengikuti pemetaan unit, penjamin, dan tindakan.'}</span>
+      <button className={control} onClick={() => reloadSimrs(n => n + 1)}>Muat ulang aktual SIMRS</button>
+    </div>}
     {notice && <p role="status" className="text-sm">{notice}</p>}
     <nav className="flex flex-wrap gap-2" aria-label="Kelompok target">
       {kinds.map(([value,label]) => <button key={value} className={control + (kind === value ? ' border-brand-900 font-semibold' : '')}
@@ -228,13 +260,14 @@ export default function WorkspacePlan(props: Props) {
       : !rows ? <p role="status">Memuat target…</p> : !shown.length ? <p className="text-sm">Belum ada target untuk pilihan ini.</p> : null}
     <ul className="space-y-2">
       {shown.map(row => {
+        const automatic = simrs[row.key];
         const actual = actualOf(row);
         const formatter = (value: number | null | undefined) => count(value, row.measure === '%');
         return <li key={row.key} className="rounded-lg border border-slate-200 p-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div><h3 className="font-semibold">{row.title}</h3>
-              <p className="text-sm text-slate-600">{[row.payer, row.unit, (row.pic_id && memberNames[row.pic_id]) || row.suggested_pic, currentStatus(row)].filter(Boolean).join(' · ')}</p>
-              {row.kind === 'service' ? <p className="text-sm">Volume {progress(actual?.volume,row.volume)}<br />Revenue {progress(row.actual_finance,row.revenue,money)}</p>
+              <p className="text-sm text-slate-600">{[row.payer, row.unit, (row.pic_id && memberNames[row.pic_id]) || row.suggested_pic, currentStatus(row, automatic), row.kind === 'service' ? automatic?.mapped ? 'SIMRS' : 'Pemetaan SIMRS belum ada' : null].filter(Boolean).join(' · ')}</p>
+              {row.kind === 'service' ? <p className="text-sm">Volume {progress(automatic?.mapped ? automatic.volume : actual?.volume,row.volume)}<br />Revenue {progress(automatic?.mapped ? automatic.revenue : row.actual_finance,row.revenue,money)}</p>
                 : <p className="text-sm">Progres {progress(actual?.volume,row.volume,formatter)}
                   {row.kind === 'program' && <><br />Biaya {money(row.actual_finance)} / {money(row.budget)}</>}</p>}
             </div>
@@ -242,7 +275,7 @@ export default function WorkspacePlan(props: Props) {
               {selected?.key === row.key ? 'Tutup' : 'Detail'}
             </button>
           </div>
-          {selected?.key === row.key && <div className="mt-3"><Detail key={row.key} {...props} row={row} manage={manage}
+          {selected?.key === row.key && <div className="mt-3"><Detail key={row.key} {...props} row={row} manage={manage} simrs={automatic} onRefreshSimrs={() => reloadSimrs(n => n + 1)}
             onClose={() => setSelected(null)} onSaved={() => { setSelected(null); setRefresh(n => n + 1); setNotice('Perubahan disimpan.'); }} /></div>}
         </li>;
       })}

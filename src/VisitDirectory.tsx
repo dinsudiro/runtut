@@ -467,12 +467,17 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
   const [showCrm, setShowCrm] = useState(false);
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
   const [referenceKind, setReferenceKind] = useState<'payer' | 'procedure' | 'sample' | 'ucc' | 'touchpoint'>('payer');
-  const request = useCallback((signal: AbortSignal) => client.from('hospitalops_workspace_members')
-    .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal), [client]);
+  const request = useCallback(async (signal: AbortSignal) => {
+    const claim = await client.rpc('runtut_claim_workspace_owner').abortSignal(signal);
+    if (claim.error) return { data: null, error: claim.error };
+    return client.from('hospitalops_workspace_members')
+      .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal);
+  }, [client]);
   const { data, pending, error, retry } = useQuery(request);
   if (pending) return <p role="status">Memuat workspace…</p>;
   if (error) return <LoadError message="Workspace gagal dimuat." retry={retry} />;
-  const membership = data?.find((item) => item.hospitalops_workspaces?.id === chosen) ?? data?.[0];
+  const workspaces = data?.filter(item => item.hospitalops_workspaces?.name !== 'Runtut Demo Sintetis');
+  const membership = workspaces?.find((item) => item.hospitalops_workspaces?.id === chosen) ?? workspaces?.[0];
   const workspace = membership?.hospitalops_workspaces;
   if (!workspace) return <p>Akun ini belum punya akses ke workspace.</p>;
   const canEdit = membership?.role === 'owner';
@@ -499,7 +504,7 @@ export default function VisitDirectory({ client, userId }: { client: SupabaseCli
     <label className="flex flex-wrap items-center gap-2 text-sm">
       Workspace
       <select className={control} value={workspace.id} onChange={(event) => { setApprovalVisit(null); choose(event.target.value); }}>
-        {data?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
+        {workspaces?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
       </select>
     </label>
     {showPlan ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} /> : showCrm ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} /> : claimsOpen ? <PicClaims key={workspace.id} client={client} workspace={workspace.id} canManage={canEdit}
