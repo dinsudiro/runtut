@@ -259,8 +259,8 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
   </form>;
 }
 
-function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startEditing = false }: {
-  client: SupabaseClient; workspace: string; id: string; canEdit: boolean; startEditing?: boolean; onClose: () => void; onChange: () => void;
+function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startEditing = false, inline = false }: {
+  client: SupabaseClient; workspace: string; id: string; canEdit: boolean; startEditing?: boolean; inline?: boolean; onClose: () => void; onChange: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(startEditing);
@@ -289,7 +289,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
-  }, []);
+  }, [inline]);
   const fields = data ? [
     ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
     ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
@@ -302,9 +302,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
     ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
       ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
   ] : [];
-  return (
-    <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); onClose(); }}
-      aria-labelledby="visit-title" className="w-[calc(100%-2rem)] max-w-lg rounded-xl p-5 backdrop:bg-slate-950/50">
+  const content = <>
       <div className="mb-4 flex items-start justify-between gap-4">
         <h2 id="visit-title" className="text-xl font-semibold">{data?.patient_name ?? 'Detail kunjungan'}</h2>
         <button className={control} autoFocus onClick={onClose}>Tutup</button>
@@ -340,8 +338,11 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
           </button>}
         {claimError && <p role="alert">Klaim PIC gagal diajukan. Coba lagi.</p>}
       </div>}
-    </dialog>
-  );
+    </>;
+  return inline
+    ? <section className="runtut-detail-panel" aria-labelledby="visit-title">{content}</section>
+    : <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); onClose(); }}
+        aria-labelledby="visit-title" className="w-[calc(100%-2rem)] max-w-lg rounded-xl p-5 backdrop:bg-slate-950/50">{content}</dialog>;
 }
 
 function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, previous, next, onVisitChange }: {
@@ -357,8 +358,17 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
   }).returns<Page>().abortSignal(signal), [client, workspace, cursor, filters]);
   const { data, pending, error, retry } = useQuery(request);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const [inline, setInline] = useState(() => window.matchMedia('(min-width: 1100px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1100px)');
+    const update = () => setInline(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
-  return <section aria-label="Daftar kunjungan" className="space-y-4">
+  return <div className={inline && selected ? 'runtut-split' : undefined}>
+    <section aria-label="Daftar kunjungan" className="min-w-0 space-y-4">
     {pending && <p role="status">Memuat kunjungan…</p>}
     {error && <LoadError message="Daftar kunjungan gagal dimuat." retry={retry} />}
     {data?.rows.length === 0 && <p>Tidak ada kunjungan yang cocok.</p>}
@@ -382,9 +392,10 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
       <button className={control} disabled={!data?.more || !data.next_cursor}
         onClick={() => { if (data?.next_cursor) next(data.next_cursor); }}>Berikutnya</button>
     </nav>
-    {selected && <VisitDetail client={client} workspace={workspace} id={selected} canEdit={canEdit} onChange={() => { retry(); onVisitChange(); }}
+    </section>
+    {selected && <VisitDetail key={selected} client={client} workspace={workspace} id={selected} canEdit={canEdit} inline={inline} onChange={() => { retry(); onVisitChange(); }}
       onClose={() => { select(null); requestAnimationFrame(() => trigger.current?.focus()); }} />}
-  </section>;
+  </div>;
 }
 
 function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClient; workspace: string; canEdit: boolean }) {
@@ -481,6 +492,7 @@ function submenu<T extends string>(items: readonly (readonly [T, string])[], act
 export default function VisitDirectory({ client, userId, account }: { client: SupabaseClient; userId: string; account: ReactNode }) {
   const [page, setPage] = useState<WorkspacePage>('visits');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [rail, setRail] = useState(false);
   const menuDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 880px)');
@@ -554,24 +566,26 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
     ],
   };
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
-  const navigation = <>
-      <label className="runtut-workspace-picker">
+  const shortLabels = { plan:'MW', visits:'KJ', claims:'AP', crm:'CRM', reference:'SR' };
+  const navigation = (compact = false) => <>
+      {!compact && <label className="runtut-workspace-picker">
         Workspace
         <select value={workspace.id} onChange={(event) => { setApprovalVisit(null); setPayer(null); choose(event.target.value); }}>
           {workspaces?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
         </select>
-      </label>
+      </label>}
       <nav className="runtut-menu" aria-label="Navigasi utama">
         {visiblePages.map(([key,label]) => (
           <div key={key} className="runtut-menu-group">
             <button type="button" aria-current={active === key ? (children[key].length ? 'true' : 'page') : undefined}
-              aria-expanded={children[key].length ? active === key : undefined}
+              aria-expanded={!compact && children[key].length ? active === key : undefined} title={compact ? label : undefined} aria-label={compact ? label : undefined}
               onClick={() => {
                 if (!children[key].length) menuDialog.current?.close();
                 setApprovalVisit(null);
                 setPage(key);
-              }}>{label}</button>
-            {active === key && !!children[key].length && <ul className="runtut-submenu">
+                if (compact) setRail(false);
+              }}>{compact ? shortLabels[key] : label}</button>
+            {!compact && active === key && !!children[key].length && <ul className="runtut-submenu">
               {children[key].map(item => <li key={item.id}>
                 <button type="button" aria-current={item.selected ? 'page' : undefined}
                   onClick={() => { item.choose(); setApprovalVisit(null); menuDialog.current?.close(); }}>
@@ -583,7 +597,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
         ))}
       </nav>
   </>;
-  return <div className="runtut-shell">
+  return <div className={rail ? "runtut-shell runtut-shell-rail" : "runtut-shell"}>
     <header className="runtut-page-heading">
       <button type="button" className="runtut-mobile-toggle" aria-label="Buka menu" aria-haspopup="dialog"
         aria-controls="runtut-mobile-menu" aria-expanded={menuOpen}
@@ -595,9 +609,12 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
           <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
         </svg>
       </button>
+      <button className="runtut-rail-toggle" type="button" aria-controls="runtut-desktop-sidebar"
+        aria-expanded={!rail} aria-label={rail ? 'Lebarkan sidebar' : 'Ringkas sidebar'} title={rail ? 'Lebarkan sidebar' : 'Ringkas sidebar'}
+        onClick={() => setRail(!rail)}>{rail ? '»' : '«'}</button>
       <h1 id="runtut-page-title">{title}</h1>
     </header>
-    <aside className="runtut-sidebar">{navigation}{account}</aside>
+    <aside id="runtut-desktop-sidebar" className="runtut-sidebar">{navigation(rail)}{!rail && account}</aside>
     <dialog id="runtut-mobile-menu" className="runtut-mobile-drawer" ref={menuDialog}
       aria-labelledby="runtut-menu-title" onClose={() => setMenuOpen(false)}
       onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
@@ -606,7 +623,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
           <h2 id="runtut-menu-title">Menu Runtut</h2>
           <button className={control} type="button" onClick={() => menuDialog.current?.close()}>Tutup</button>
         </header>
-        {navigation}
+        {navigation()}
         {account}
       </div>
     </dialog>

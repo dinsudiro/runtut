@@ -19,7 +19,7 @@ export const payerProfileTabs = ['Profil Mitra', 'Jejak Relasi', 'Agenda Follow-
 
 export type PayerProfileTab = typeof payerProfileTabs[number];
 export default function PayerCrm({ client, workspace, selected, onSelect, tab, onTabChange }: Scope & {
-  selected: string | null; onSelect: (payer: string) => void;
+  selected: string | null; onSelect: (payer: string | null) => void;
   tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -29,7 +29,6 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState(false);
   useEffect(() => {
-    if (selected) return;
     const abort = new AbortController();
     setRows(null); setError(false);
     void (async () => {
@@ -42,11 +41,10 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
       } catch { if (!abort.signal.aborted) setError(true); }
     })();
     return () => abort.abort();
-  }, [client, workspace, selected, search, page, attempt]);
+  }, [client, workspace, search, page, attempt]);
 
-  if (selected) return <PayerProfile key={selected} client={client} workspace={workspace} payer={selected}
-    tab={tab} onTabChange={onTabChange} />;
-  return <section className="space-y-3" aria-label="Portofolio Penjamin">
+  return <div className={selected ? 'runtut-split' : undefined}>
+    <section className={'min-w-0 space-y-3' + (selected ? ' runtut-split-list' : '')} aria-label="Portofolio Penjamin">
     <form className="flex flex-wrap gap-2" onSubmit={(event) => {
       event.preventDefault(); setPage(0); setSearch(query.trim()); setAttempt((value) => value + 1);
     }}>
@@ -60,7 +58,7 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
     {rows?.length === 0 && <p className="text-sm">Belum ada penjamin yang cocok di portofolio ini.</p>}
     {rows && rows.length > 0 && <ul className="divide-y rounded-lg border">
       {rows.slice(0, pageSize).map((row) => <li key={row.payer_key}>
-        <button className="w-full space-y-1 break-words px-3 py-3 text-left hover:bg-slate-50" onClick={() => onSelect(row.payer_key)}>
+        <button className="w-full space-y-1 break-words px-3 py-3 text-left hover:bg-slate-50" aria-current={selected === row.payer_key ? 'true' : undefined} onClick={() => onSelect(row.payer_key)}>
           <span className="block font-semibold text-emerald-900">{row.payer_name}</span>
           <span className="block text-sm">{row.payer_type} · {row.pic_name ?? 'PIC belum ditetapkan'}</span>
           {row.total_contribution != null && <span className="block text-sm font-medium">
@@ -75,7 +73,12 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
       <button className={control} disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
       <button className={control} disabled={(rows?.length ?? 0) <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</button>
     </nav>}
-  </section>;
+    </section>
+    {selected && <div className="runtut-detail-panel">
+      <button type="button" className={control + ' mb-3'} onClick={() => onSelect(null)}>Kembali ke portofolio</button>
+      <PayerProfile key={selected} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} />
+    </div>}
+  </div>;
 }
 
 function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {

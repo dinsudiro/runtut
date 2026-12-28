@@ -53,3 +53,11 @@
  .plan-table td:has(.plan-detail) { padding:.8rem 1rem; background:#f4faf7; }
 }
 @media(min-width:1340px) { .plan-board { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.plan-summary { display:grid; gap:.55rem; }
+.plan-summary .ui-crdc__body { display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.875rem; }
+.plan-summary strong { font-size:1.3rem; color:var(--plan-accent); }
+.plan-priorities li + li { border-top:1px solid var(--plan-line); }
+.plan-priorities button { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.35rem; width:100%; text-align:left; padding:.55rem .1rem; min-height:2.75rem; }
+.plan-priorities button:hover { color:var(--plan-accent); }
+.plan-priorities small { display:block; color:var(--plan-muted); }
+@media(min-width:640px) { .plan-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } }
