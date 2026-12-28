@@ -30,3 +30,6 @@
 .analytics-options input { width: 1rem; height: 1rem; }
 .analytics-pivot-total { background: #eff6ff; font-weight: 600; }
 .analytics-pivot small { color: #475569; font-weight: 400; }
+.analytics-workspace > button { justify-self: start; }
+.analytics-panel[hidden] { display: none; }
+.analytics-error { color: #b91c1c; }
