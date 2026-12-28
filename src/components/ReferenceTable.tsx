@@ -11,7 +11,7 @@ export default function ReferenceTable({ columns, rows }: {
   columns: string[];
   rows: ReferenceTableRow[];
 }) {
-  return <div className="rt-table-wrap">
+  return <div className="rt-table-wrap" tabIndex={0} role="region" aria-label="Daftar referensi">
     <table className="rt-table">
       <thead><tr><th scope="col">Nama</th>
         {columns.map(label => <th scope="col" key={label}>{label}</th>)}

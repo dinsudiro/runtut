@@ -112,12 +112,12 @@ export default function TouchpointSetup({ client, workspace }: Scope) {
         setSaveError(response.error.code === '23505' ? 'Nama sudah dipakai pada jenis yang sama.' : 'Referensi gagal disimpan.');
         return;
       }
-      select(null); editor.close(); setMessage('Referensi disimpan.'); reload();
+      select(null); editor.close(true); setMessage('Referensi disimpan.'); reload();
     } catch { setSaveError('Referensi gagal disimpan. Coba lagi.'); }
     finally { setBusy(false); }
   }
   return <section className="space-y-4" aria-label="Campaign & Event">
-    <Button type="button" onClick={() => { select(null); editor.show(); }}>Tambah Campaign atau Event</Button>
+    <Button ref={editor.addButtonRef} type="button" onClick={() => { select(null); editor.show(); }}>Tambah Campaign atau Event</Button>
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {editor.open && <form ref={editor.formRef} className="space-y-3" onSubmit={save}>
       <label className="rt-label">Jenis

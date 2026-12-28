@@ -3,8 +3,11 @@ import { useRef, useState } from 'react';
 export function useReferenceEditor() {
   const [open, setOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
 
   function show() {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setOpen(true);
     requestAnimationFrame(() => {
       formRef.current?.scrollIntoView({ block: 'nearest' });
@@ -12,5 +15,14 @@ export function useReferenceEditor() {
     });
   }
 
-  return { open, formRef, show, close: () => setOpen(false) };
+  function close(saved = false) {
+    setOpen(false);
+    requestAnimationFrame(() => {
+      const previous = opener.current;
+      if (!saved && previous?.isConnected) previous.focus();
+      else addButtonRef.current?.focus();
+    });
+  }
+
+  return { open, formRef, addButtonRef, show, close };
 }

@@ -42,3 +42,4 @@
   .analytics-layout[data-setup-open=true] > .analytics-setup-panel { grid-column:1; grid-row:1; position:sticky; top:76px; max-height:calc(100dvh - 92px); overflow:auto; }
   .analytics-layout[data-setup-open=true] > .analytics-results { grid-column:2; grid-row:1; }
 }
+.analytics-results { scroll-margin-top:76px; }

@@ -1,5 +1,5 @@
 import LoadingRows from './components/LoadingRows';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Card, CardHeader, CardContent } from './components/affectui/card-clean';
 import { Badge, type BadgeTone } from './components/affectui/badge-clean';
@@ -151,6 +151,8 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
 export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
   const { client, workspace, canManage, kind } = props;
   const [manage, setManage] = useState(false);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
+  const resultNotice = useRef<HTMLParagraphElement | null>(null);
   const [period, setPeriod] = useState('2027-01');
   const [unit, setUnit] = useState('');
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 960px)').matches);
@@ -248,9 +250,24 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
   const shown = attention ? groupPending : group;
   const activeCount = group.filter(isActive).length;
   const view = workspaceTargetKinds.find(([value]) => value === kind)?.[1];
+  function focusDetail() {
+    requestAnimationFrame(() => document.getElementById('plan-selected-detail')?.focus());
+  }
+  function toggleDetail(row: Target, trigger: HTMLButtonElement) {
+    detailTrigger.current = trigger;
+    const opening = selected?.key !== row.key;
+    setSelected(opening ? row : null);
+    if (opening) focusDetail();
+  }
   const details = (row: Target) => <Detail key={row.key} {...props} row={row} manage={manage} simrs={simrs[row.key]}
-    onRefreshSimrs={() => reloadSimrs(n => n + 1)} onClose={() => setSelected(null)}
-    onSaved={() => { setSelected(null); setRefresh(n => n + 1); setNotice('Perubahan disimpan.'); }} />;
+    onRefreshSimrs={() => reloadSimrs(n => n + 1)} onClose={() => {
+      setSelected(null);
+      requestAnimationFrame(() => detailTrigger.current?.focus());
+    }}
+    onSaved={() => {
+      setSelected(null); setRefresh(n => n + 1); setNotice('Perubahan disimpan.');
+      requestAnimationFrame(() => resultNotice.current?.focus());
+    }} />;
   function rowMetrics(row: Target) {
     const automatic = simrs[row.key];
     const actual = actualOf(row);
@@ -285,7 +302,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
           <div><span>{row.pic_id ? 'PIC' : row.suggested_pic ? 'PIC usulan' : 'PIC'}</span> <strong>{rowOwner(row)}</strong>
             {row.kind === 'service' && <span className="plan-source">{automatic?.mapped ? 'SIMRS terhubung' : 'Pemetaan SIMRS belum ada'}</span>}</div>
           <Button variant="secondary" size="sm" aria-expanded={open} aria-label={(open ? 'Tutup detail ' : 'Detail ') + row.title}
-            onClick={() => setSelected(open ? null : row)}>{open ? 'Tutup' : 'Detail'}</Button>
+            onClick={event => toggleDetail(row, event.currentTarget)}>{open ? 'Tutup' : 'Detail'}</Button>
         </div>
         {open && details(row)}
       </CardContent>
@@ -338,7 +355,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
         </details>
       </CardContent>
     </Card>}
-    {notice && <p role="status" className="plan-notice">{notice}</p>}
+    {notice && <p ref={resultNotice} tabIndex={-1} role="status" className="plan-notice">{notice}</p>}
     {!manage && rows && group.length > 0 && <section className="space-y-3" aria-label="Ringkasan periode">
       <div className="plan-summary">
         <Card><CardContent><span>Target aktif</span><strong>{nf.format(activeCount)}</strong></CardContent></Card>
@@ -351,7 +368,8 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
         <CardContent>
           <ul className="plan-priorities">
             {groupPending.slice(0, 3).map(row => <li key={row.key}>
-              <button type="button" onClick={() => {
+              <button type="button" onClick={event => {
+                detailTrigger.current = event.currentTarget;
                 setLayout('list');
                 setSelected(row);
                 requestAnimationFrame(() => {
@@ -390,7 +408,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
         <h4><Badge size="md" dot tone={lane.title === 'Tercapai' ? 'success' : lane.title === 'Dalam pencapaian' ? 'info' : lane.title === 'Usulan' ? 'neutral' : 'warning'}>{lane.title}</Badge> <span>{nf.format(lane.items.length)}</span></h4>
         {lane.items.length ? <ul>{lane.items.map(card)}</ul> : <p>Belum ada target.</p>}
       </section>)}
-    </div> : wide ? <div className="plan-table-wrap">
+    </div> : wide ? <div className="plan-table-wrap" role="region" tabIndex={0} aria-label="Daftar target">
         <table className="plan-table">
           <caption className="sr-only">{view}</caption>
           <thead><tr><th scope="col">Target</th><th scope="col">Status</th><th scope="col">PIC</th>
@@ -407,10 +425,14 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
                 <th scope="row">{row.title}<small>{[row.unit,row.payer].filter(Boolean).join(' · ')}</small></th>
                 <td><Badge size="md" dot tone={statusTone(status)}>{status}</Badge></td>
                 <td>{rowOwner(row)}</td>
-                <td>{count(volume,percent)}<small>Target {count(row.volume,percent)}</small></td>
-                {kind !== 'kpi' && <td>{money(finance)}<small>{kind === 'service' ? 'Target ' + money(row.revenue) : 'Pagu ' + money(row.budget)}</small></td>}
+                <td className="plan-table-number">{count(volume,percent)}<small>Target {count(row.volume,percent)}</small>
+                  {volume != null && row.volume != null && row.volume > 0 && <progress
+                    aria-label="Capaian volume" max={row.volume} value={Math.min(row.volume, Math.max(0, volume))} />}</td>
+                {kind !== 'kpi' && <td className="plan-table-number">{money(finance)}<small>{kind === 'service' ? 'Target ' + money(row.revenue) : 'Pagu ' + money(row.budget)}</small>
+                  {kind === 'service' && finance != null && row.revenue != null && row.revenue > 0 && <progress
+                    aria-label="Capaian pendapatan" max={row.revenue} value={Math.min(row.revenue, Math.max(0, finance))} />}</td>}
                 <td><Button variant="secondary" size="sm" aria-expanded={open} aria-label={(open ? 'Tutup detail ' : 'Detail ') + row.title}
-                  onClick={() => setSelected(open ? null : row)}>{open ? 'Tutup' : 'Detail'}</Button></td>
+                  onClick={event => toggleDetail(row, event.currentTarget)}>{open ? 'Tutup' : 'Detail'}</Button></td>
               </tr>
               {open && <tr><td colSpan={kind === 'kpi' ? 5 : 6}>{details(row)}</td></tr>}
             </tbody>;

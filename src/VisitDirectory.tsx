@@ -444,7 +444,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
   ] as const;
 
   return <>
-    <form className="space-y-3" onSubmit={(event) => {
+    <form className="visit-filters" onSubmit={(event) => {
       event.preventDefault();
       if (invalidRange) return;
       setFilters({ ...draft, search: draft.search.trim() });
@@ -482,7 +482,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
         {options.error && <LoadError message="Pilihan filter gagal dimuat." retry={options.retry} />}
       </details>
       {invalidRange && <p role="alert" className="rt-notice" data-tone="danger">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
-      <div className="flex gap-2">
+      <div className="rt-actions visit-filter-actions">
         <Button type="submit" variant="primary" disabled={invalidRange}>Terapkan</Button>
         {(activeFilters || Object.values(draft).some(Boolean)) && <Button type="button" variant="ghost"
           onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setCursors([null]); }}>Reset</Button>}
@@ -614,7 +614,10 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
             if (key === 'crm' && active === 'crm') setPayer(null);
             setApprovalVisit(null);
             setPage(key);
-            if (compact) setRail(false);
+            if (compact) {
+              setRail(false);
+              requestAnimationFrame(() => document.getElementById('runtut-main-content')?.focus({ preventScroll: true }));
+            }
           };
           return <div key={key} className="runtut-menu-group">
             {compact ? <IconButton icon={<Icon size={18} strokeWidth={1.75} aria-hidden="true" />} label={label} aria-current={current} onClick={navigate} />
@@ -635,6 +638,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       </nav>
   </>;
   return <div className={rail ? "runtut-shell runtut-shell-rail" : "runtut-shell"}>
+    <a className="runtut-skip-link" href="#runtut-main-content">Lewati ke konten utama</a>
     <header className="runtut-page-heading">
       <button type="button" className="runtut-mobile-toggle" aria-label="Buka menu" aria-haspopup="dialog"
         aria-controls="runtut-mobile-menu" aria-expanded={menuOpen}
@@ -671,7 +675,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
         {account}
       </div>
     </dialog>
-    <section className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
+    <section id="runtut-main-content" tabIndex={-1} className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
     {active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
