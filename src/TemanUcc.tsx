@@ -1,10 +1,11 @@
+import LoadingRows from './components/LoadingRows';
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PicAccountSelect } from './PicAccounts';
 
 export type Affiliate = { id: string; affiliate_name: string; pic_name?: string | null; pic_user_id?: string | null };
 type Scope = { client: SupabaseClient; workspace: string };
-const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 20;
 
 function useAffiliateSearch({ client, workspace }: Scope, query: string, page: number, refresh: number, enabled: boolean) {
@@ -91,29 +92,29 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
 
   if (selected) return <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm border-line">
     <span>Teman UCC: <strong>{selected.affiliate_name}</strong></span>
-    <button type="button" className={control} disabled={disabled} onClick={() => { setQuery(''); onSelect(null); }}>Ganti affiliator</button>
+    <Button type="button" variant="secondary" disabled={disabled} onClick={() => { setQuery(''); onSelect(null); }}>Ganti affiliator</Button>
     {pendingNotice}
   </div>;
 
   return <div className="space-y-2">
-    <label className="block text-sm">Cari nama Teman UCC
-      <input type="search" className={control + ' mt-1 block w-full'} value={query}
+    <label className="rt-label">Cari nama Teman UCC
+      <input type="search" className="rt-input mt-1 block w-full" value={query}
         placeholder="Ketik nama affiliator" maxLength={200} disabled={disabled || submitting}
         onChange={(event) => { setQuery(event.target.value); setRequestStatus(''); }} />
     </label>
     {pendingNotice}
-    {requestError && <p className="text-sm" role="alert">Status pengajuan gagal dimuat.{' '}
-      <button type="button" className={control} onClick={() => setRequestRetry((value) => value + 1)}>Coba lagi</button>
+    {requestError && <p role="alert" className="rt-notice" data-tone="danger">Status pengajuan gagal dimuat.{' '}
+      <Button type="button" variant="secondary" onClick={() => setRequestRetry((value) => value + 1)}>Coba lagi</Button>
     </p>}
     {result.pending && <p role="status" className="text-sm">Mencari Teman UCC…</p>}
     {result.error && <div role="alert" className="text-sm">
       <p>Pencarian gagal.</p>
-      <button type="button" className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button>
+      <Button type="button" variant="secondary" onClick={() => setRefresh((value) => value + 1)}>Coba lagi</Button>
     </div>}
     {searching && !result.pending && !result.error && result.rows.length === 0 && <div className="space-y-2 text-sm">
       <p>Nama tidak ditemukan.</p>
-      {requestVisit && pendingName === null && <button type="button" className={control} disabled={disabled || submitting}
-        onClick={submitName}>{submitting ? 'Mengajukan…' : 'Ajukan Teman UCC'}</button>}
+      {requestVisit && pendingName === null && <Button type="button" variant="secondary" disabled={disabled || submitting}
+        onClick={submitName}>{submitting ? 'Mengajukan…' : 'Ajukan Teman UCC'}</Button>}
     </div>}
     {requestStatus && <p className="text-sm" role="status">{requestStatus}</p>}
     {result.rows.length > 0 && <ul aria-label="Hasil pencarian Teman UCC" className="max-h-48 divide-y overflow-y-auto rounded border border-line divide-line">
@@ -168,29 +169,29 @@ export default function TemanUcc({ client, workspace }: Scope) {
 
   return <section className="space-y-4" aria-label="Teman UCC">
     <form className="space-y-2 rounded-lg border border-line p-3" onSubmit={save}>
-      <label className="block text-sm">Nama affiliator Ummi Care Club
-        <input ref={nameInput} className={control + ' mt-1 block w-full'} value={name} maxLength={200}
+      <label className="rt-label">Nama affiliator Ummi Care Club
+        <input ref={nameInput} className="rt-input mt-1 block w-full" value={name} maxLength={200}
           required disabled={busy} onChange={(event) => setName(event.target.value)} />
       </label>
       <PicAccountSelect client={client} workspace={workspace} label="Nama PIC"
         value={pic} legacyName={editing?.pic_user_id ? null : editing?.pic_name} disabled={busy}
         emptyLabel="Belum ditetapkan" onChange={(value) => { setPic(value); setPicChanged(true); }} />
       <div className="flex flex-wrap gap-2">
-        <button className={control} disabled={busy || !name.trim()}>
+        <Button variant="primary" type="submit" loading={busy} disabled={busy || !name.trim()}>
           {busy ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Daftarkan Teman UCC'}
-        </button>
-        {editing && <button type="button" className={control} disabled={busy} onClick={() => { reset(); setError(''); }}>Batal</button>}
+        </Button>
+        {editing && <Button type="button" variant="ghost" disabled={busy} onClick={() => { reset(); setError(''); }}>Batal</Button>}
       </div>
       {status && <p role="status">{status}</p>}
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
     </form>
-    <label className="block text-sm">Cari Teman UCC
-      <input type="search" className={control + ' mt-1 block w-full'} value={search} maxLength={200}
+    <label className="rt-label">Cari Teman UCC
+      <input type="search" className="rt-input mt-1 block w-full" value={search} maxLength={200}
         onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
     </label>
-    {result.pending && <p role="status">Memuat Teman UCC…</p>}
+    {result.pending && <LoadingRows label="Memuat Teman UCC…" />}
     {result.error && <div role="alert"><p>Daftar gagal dimuat.</p>
-      <button className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button></div>}
+      <Button variant="secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Coba lagi</Button></div>}
     {!result.pending && !result.error && result.rows.length === 0 && <p>Belum ada nama yang cocok.</p>}
     {result.rows.length > 0 && <ul className="divide-y rounded border border-line divide-line">
       {result.rows.slice(0, pageSize).map((item) => <li key={item.id} className="flex items-center justify-between gap-3 p-3">
@@ -198,14 +199,14 @@ export default function TemanUcc({ client, workspace }: Scope) {
           <p className="font-medium">{item.affiliate_name}</p>
           <p className="text-sm text-muted">PIC: {item.pic_name ?? 'Belum ditetapkan'}</p>
         </div>
-        <button type="button" className={control} disabled={busy} aria-label={'Ubah ' + item.affiliate_name}
-          onClick={() => { setEditing(item); setName(item.affiliate_name); setPic(item.pic_user_id ?? (item.pic_name ? 'legacy' : '')); setPicChanged(false); setStatus(''); setError(''); }}>Ubah</button>
+        <Button type="button" variant="secondary" disabled={busy} aria-label={'Ubah ' + item.affiliate_name}
+          onClick={() => { setEditing(item); setName(item.affiliate_name); setPic(item.pic_user_id ?? (item.pic_name ? 'legacy' : '')); setPicChanged(false); setStatus(''); setError(''); }}>Ubah</Button>
       </li>)}
     </ul>}
     {(page > 0 || result.rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman Teman UCC">
-      <button className={control} disabled={result.pending || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
+      <Button variant="secondary" type="button" disabled={result.pending || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
       <span className="text-sm">Halaman {page + 1}</span>
-      <button className={control} disabled={result.pending || result.rows.length <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</button>
+      <Button variant="secondary" type="button" disabled={result.pending || result.rows.length <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</Button>
     </nav>}
   </section>;
 }

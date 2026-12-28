@@ -1,3 +1,5 @@
+import { Upload } from 'lucide-react';
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -30,7 +32,6 @@ type Issue = { row: number; reason: string };
 type ImportRow = Visit & { sourceRow: number };
 type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; notes: Issue[] };
 type SavedResult = { inserted: number; duplicates: number; excluded: number; confirmed: number; attempted: number };
-const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 const numberFormat = new Intl.NumberFormat('id-ID');
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -215,26 +216,42 @@ export default function SimrsImport({ client, workspace }: {
 
   const missing = mapping && fields.some(([key,,, required]) => required && mapping[key] < 0);
   return <section className="rounded-lg border border-line p-3" aria-label="Impor Excel SIMRS">
-    <div className="mt-3 space-y-3 text-sm">
-      <label className="block">File ekspor XLS rekap pasien perusahaan
+    <div className="space-y-4">
+      <section className="rt-card space-y-2">
+        <h2 className="font-semibold">1. Pilih file</h2>
+        <label className="rt-label rounded-lg border border-dashed border-control p-4">
+          <span className="rt-actions"><Upload size={16} aria-hidden="true" />File ekspor XLS rekap pasien perusahaan</span>
         <input className="mt-1 block w-full" type="file" accept=".xls" disabled={busy}
           onChange={(event) => { const file = event.target.files?.[0]; if (file) void load(file); }} />
-      </label>
-      {source && mapping && <div className="grid gap-2 sm:grid-cols-2">
+        </label>
+      </section>
+      {source && mapping && <section className="rt-card space-y-3">
+        <h2 className="font-semibold">2. Cocokkan kolom</h2>
+        <div className="grid gap-2 sm:grid-cols-2">
         {fields.map(([key, label,, required]) => <label key={key} className="block">
           {label}{required && ' (wajib)'}
-          <select className={control + ' mt-1 block w-full'} value={mapping[key]} disabled={busy}
+          <select className="rt-input mt-1 block w-full" value={mapping[key]} disabled={busy}
             onChange={(event) => { setMapping({ ...mapping, [key]: Number(event.target.value) }); setPreview(null); setSaved(null); setIssuePage(0); setStatus(''); }}>
             <option value={-1}>Pilih kolom</option>
             {source.headers.map((header, i) => <option key={i} value={i}>{header}</option>)}
           </select>
         </label>)}
-      </div>}
-      {source && <button className={control} disabled={busy || Boolean(missing)} onClick={check}>Validasi dan cek duplikat</button>}
+        </div>
+        <Button variant={preview ? 'secondary' : 'primary'} type="button" disabled={busy || Boolean(missing)} onClick={check}>Validasi dan cek duplikat</Button>
+      </section>}
       {status && <p role="status">{status}</p>}
-      {error && <p role="alert" className="text-danger">{error}</p>}
-      {preview && <div className="space-y-2">
-        <p>{numberFormat.format(preview.rows.length)} siap disimpan · {numberFormat.format(preview.excluded)} dikecualikan karena penjamin · {numberFormat.format(preview.errors)} tidak valid · {numberFormat.format(preview.fileDuplicates)} duplikat file · {numberFormat.format(preview.serverDuplicates)} sudah ada</p>
+      {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
+      {preview && <section className="rt-card space-y-3">
+        <h2 className="font-semibold">3. Periksa dan simpan</h2>
+        <dl className="simrs-summary">
+          {([
+            ['Siap disimpan', preview.rows.length, 'success'], ['Dikecualikan karena penjamin', preview.excluded, 'neutral'],
+            ['Tidak valid', preview.errors, preview.errors ? 'danger' : 'neutral'], ['Duplikat file', preview.fileDuplicates, 'neutral'],
+            ['Sudah ada', preview.serverDuplicates, 'neutral'],
+          ] as const).map(([label, count, tone]) => <div className="rt-notice" data-tone={tone} key={label}>
+            <dt>{label}</dt><dd>{numberFormat.format(count)}</dd>
+          </div>)}
+        </dl>
         {saved && <p>
           {numberFormat.format(saved.inserted)} tersimpan · {numberFormat.format(saved.duplicates)} duplikat saat simpan · {numberFormat.format(saved.excluded)} dikecualikan saat simpan · {numberFormat.format(saved.attempted - saved.confirmed)} belum terkonfirmasi
         </p>}
@@ -245,20 +262,26 @@ export default function SimrsImport({ client, workspace }: {
               <li key={row}>Baris data {numberFormat.format(row)} · {reason}</li>)}
           </ol>
           {preview.notes.length > 25 && <nav aria-label="Halaman rincian impor" className="mt-2 flex flex-wrap items-center gap-2">
-            <button className={control} disabled={issuePage === 0} onClick={() => setIssuePage((page) => page - 1)}>Sebelumnya</button>
+            <Button variant="secondary" type="button" disabled={issuePage === 0} onClick={() => setIssuePage((page) => page - 1)}>Sebelumnya</Button>
             <span>{issuePage + 1} / {Math.ceil(preview.notes.length / 25)}</span>
-            <button className={control} disabled={(issuePage + 1) * 25 >= preview.notes.length} onClick={() => setIssuePage((page) => page + 1)}>Berikutnya</button>
+            <Button variant="secondary" type="button" disabled={(issuePage + 1) * 25 >= preview.notes.length} onClick={() => setIssuePage((page) => page + 1)}>Berikutnya</Button>
           </nav>}
         </details>}
-        {!saved && preview.rows.length > 0 && <ul className="divide-y rounded border px-3 border-line divide-line">
-          {preview.rows.slice(0, 5).map((row) => <li key={row.registration} className="py-2">
-            {row.patient_name} · {row.registration} · {row.discharged_on} · {row.unit} · {row.payer_name} · {row.doctor_name} · Rp {row.revenue === null ? '—' : numberFormat.format(Number(row.revenue))}
-          </li>)}
-        </ul>}
-        {!saved && <button className={control} disabled={busy || !preview.rows.length} onClick={save}>
+        {!saved && preview.rows.length > 0 && <div className="rt-table-wrap" role="region" aria-label="Pratinjau impor" tabIndex={0}>
+          <table className="rt-table">
+            <thead><tr>{['Pasien', 'Registrasi', 'Tanggal keluar', 'Unit', 'Penjamin', 'Dokter', 'Pendapatan'].map(label =>
+              <th key={label} scope="col" className={label === 'Pendapatan' ? 'rt-num' : undefined}>{label}</th>)}</tr></thead>
+            <tbody>{preview.rows.slice(0, 5).map(row => <tr key={row.registration}>
+              <th scope="row">{row.patient_name}</th><td>{row.registration}</td><td>{row.discharged_on}</td>
+              <td>{row.unit}</td><td>{row.payer_name}</td><td>{row.doctor_name}</td>
+              <td className="rt-num">{row.revenue === null ? '—' : 'Rp ' + numberFormat.format(Number(row.revenue))}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+        {!saved && <Button variant="primary" type="button" disabled={busy || !preview.rows.length} onClick={save}>
           Simpan {numberFormat.format(preview.rows.length)} kunjungan valid
-        </button>}
-      </div>}
+        </Button>}
+      </section>}
     </div>
   </section>;
 }

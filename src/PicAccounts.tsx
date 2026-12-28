@@ -1,7 +1,9 @@
+import { Badge } from './components/affectui/badge-clean';
+import LoadingRows from './components/LoadingRows';
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export const picControl = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 type Scope = { client: SupabaseClient; workspace: string };
 type Member = { id: string; name: string };
 
@@ -27,8 +29,8 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
     return () => abort.abort();
   }, [client, workspace, attempt]);
   return <div className="space-y-1">
-    <label className="block text-sm">{label}
-      <select className={picControl + ' mt-1 block w-full'} value={value}
+    <label className="rt-label">{label}
+      <select className="rt-input mt-1 block w-full" value={value}
         disabled={disabled || !members} onChange={(event) => onChange(event.target.value)}>
         <option value="">{emptyLabel}</option>
         {legacyName && <option value="legacy">{legacyName} · Belum tertaut ke akun</option>}
@@ -37,7 +39,7 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
         {members?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select>
     </label>
-    {error && <button type="button" className={picControl} onClick={() => retry((n) => n + 1)}>Muat ulang akun PIC</button>}
+    {error && <Button type="button" variant="ghost" onClick={() => retry((n) => n + 1)}>Muat ulang akun PIC</Button>}
   </div>;
 }
 
@@ -72,7 +74,7 @@ function ClaimDetails({ row }: { row: Claim }) {
     ['Tanggal masuk', row.admitted_on ? approvalDate.format(new Date(row.admitted_on + 'T00:00:00Z')) : null],
     ['Tagihan tercatat', row.revenue == null ? null : approvalAmount.format(row.revenue)],
   ];
-  return <dl className="grid grid-cols-2 gap-3 text-sm">
+  return <dl className="rt-dl approval-data">
     {fields.map(([label, value]) => <div key={label} className="min-w-0">
       <dt className="text-muted">{label}</dt>
       <dd className="break-words font-medium">{value ?? '—'}</dd>
@@ -126,30 +128,32 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
     finally { setBusy(false); }
   }
   function reviewControls(id: string, name: string, kind: 'pic' | 'ucc') {
-    if (decision?.id === id && decision.kind === kind) return <div className="space-y-2 text-sm">
+    if (decision?.id === id && decision.kind === kind) return <div className="rounded-lg bg-subtle p-3 space-y-2 text-sm">
       <p>{decision.approve ? 'Setujui' : 'Tolak'} pengajuan untuk {name}?</p>
-      <button className={picControl} disabled={busy} onClick={review}>Konfirmasi</button>{' '}
-      <button className={picControl} disabled={busy} onClick={() => setDecision(null)}>Batal</button>
+      <Button variant={decision?.approve ? 'primary' : 'destructive'} type="button" loading={busy} disabled={busy} onClick={review}>Konfirmasi</Button>{' '}
+      <Button variant="ghost" type="button" disabled={busy} onClick={() => setDecision(null)}>Batal</Button>
     </div>;
     return <div className="flex gap-2">
-      <button className={picControl} disabled={busy} onClick={() => setDecision({ id, name, kind, approve: true })}>ACC</button>
-      <button className={picControl} disabled={busy} onClick={() => setDecision({ id, name, kind, approve: false })}>Tolak</button>
+      <Button variant="primary" type="button" disabled={busy} onClick={() => setDecision({ id, name, kind, approve: true })}>ACC</Button>
+      <Button variant="destructive" type="button" disabled={busy} onClick={() => setDecision({ id, name, kind, approve: false })}>Tolak</Button>
     </div>;
   }
   const canReview = canManage && view === 'pending';
   function decisionStatus(status?: RequestStatus, reviewedAt?: string | null) {
     return <p className="text-sm font-semibold">
-      {status && statusLabel[status]}{reviewedAt && ' · ' + approvalDate.format(new Date(reviewedAt))}
+      {status && <Badge size="md" dot tone={status === 'approved' ? 'success' : status === 'rejected' ? 'danger' : 'warning'}>
+        {statusLabel[status]}
+      </Badge>}{reviewedAt && ' · ' + approvalDate.format(new Date(reviewedAt))}
     </p>;
   }
   return <section className="space-y-4" aria-label="Approval">
-    {message && <p role="status">{message}</p>}
+    {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
-      {!rows && <button className={picControl} onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</button>}
+      {!rows && <Button variant="secondary" type="button" onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</Button>}
     </div>}
-    {!rows && !error && <p role="status">Memuat pengajuan…</p>}
+    {!rows && !error && <LoadingRows label="Memuat pengajuan…" />}
     {rows && <div className="runtut-review-grid">
-      <section className="runtut-detail-panel space-y-3" aria-label="Klaim PIC Kunjungan">
+      <section className="rt-card space-y-3" aria-label="Klaim PIC Kunjungan">
       <h3 className="font-semibold">Klaim PIC Kunjungan <span className="runtut-review-count">{rows.length}</span></h3>
       {rows.length === 0 ? <p className="text-sm">Belum ada klaim untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border border-line divide-line">
         {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
@@ -163,7 +167,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
         </li>)}
       </ul>}
       </section>
-      <section className="runtut-detail-panel space-y-3" aria-label="Pengajuan Teman UCC">
+      <section className="rt-card space-y-3" aria-label="Pengajuan Teman UCC">
       <h3 className="font-semibold">Pengajuan Teman UCC <span className="runtut-review-count">{uccRows.length}</span></h3>
       {uccRows.length === 0 ? <p className="text-sm">Belum ada pengajuan untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border border-line divide-line">
         {uccRows.map((row) => <li key={row.id} className="space-y-2 p-3">

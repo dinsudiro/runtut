@@ -1,3 +1,5 @@
+import LoadingRows from './components/LoadingRows';
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PicAccountSelect } from './PicAccounts';
@@ -7,7 +9,6 @@ type PicReference = { name_key: string; pic_name: string | null; pic_user_id: st
 const typeKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 type Reference = { payer_key: string; payer_name: string; payer_type: string | number | null };
-const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 25;
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 const settings = {
@@ -143,11 +144,11 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
       <h3 className="font-semibold">{editing ? 'Ubah ' + config.classification : 'Tambah referensi ' + config.label}</h3>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-sm">Nama {config.label}
-          <input className={control + ' mt-1 block w-full'} value={name} maxLength={250}
+          <input className="rt-input mt-1 block w-full" value={name} maxLength={250}
             disabled={saving || Boolean(editing)} required onChange={(event) => setName(event.target.value)} />
         </label>
         <label className="text-sm">{config.classification}
-          <input className={control + ' mt-1 block w-full'} value={type} inputMode={kind === 'sample' ? 'decimal' : undefined} maxLength={120}
+          <input className="rt-input mt-1 block w-full" value={type} inputMode={kind === 'sample' ? 'decimal' : undefined} maxLength={120}
             disabled={saving} required onChange={(event) => {
               if (typeKey(type) !== typeKey(event.target.value)) setPicDraft(null);
               setType(event.target.value);
@@ -163,27 +164,27 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
       </div>
       {kind === 'payer' && picError && <div role="alert" className="text-sm">
         <p>PIC Utama gagal dimuat.</p>
-        <button className={control} type="button" onClick={() => setRefresh((value) => value + 1)}>Muat ulang PIC</button>
+        <Button variant="ghost" type="button" onClick={() => setRefresh((value) => value + 1)}>Muat ulang PIC</Button>
       </div>}
       <div className="flex gap-2">
-        <button className={control} type="submit" disabled={saving || !name.trim() || !type.trim()}>
+        <Button variant="primary" loading={saving} type="submit" disabled={saving || !name.trim() || !type.trim()}>
           {saving ? 'Menyimpan…' : 'Simpan referensi'}
-        </button>
-        {editing && <button className={control} type="button" disabled={saving} onClick={reset}>Batal</button>}
+        </Button>
+        {editing && <Button variant="ghost" type="button" disabled={saving} onClick={reset}>Batal</Button>}
       </div>
       {message && <p role="status">{message}</p>}
-      {saveError && <p role="alert" className="text-danger">{saveError}</p>}
+      {saveError && <p role="alert" className="rt-notice" data-tone="danger">{saveError}</p>}
     </form>
     <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
       <label className="text-sm">Cari referensi {config.label}
-        <input type="search" className={control + ' mt-1 block'} value={draft} maxLength={250}
+        <input type="search" className="rt-input mt-1 block" value={draft} maxLength={250}
           onChange={(event) => setDraft(event.target.value)} />
       </label>
-      <button className={control}>Cari</button>
+      <Button variant="secondary" type="submit">Cari</Button>
     </form>
-    {loading && <p role="status">Memuat referensi…</p>}
+    {loading && <LoadingRows label="Memuat referensi…" />}
     {listError && <div role="alert"><p>Referensi gagal dimuat.</p>
-      <button className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button></div>}
+      <Button variant="secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Coba lagi</Button></div>}
     {!loading && !listError && rows.length === 0 && <p>Tidak ada referensi {config.label}.</p>}
     {rows.length > 0 && <ul className="divide-y rounded-lg border border-line divide-line">
       {rows.slice(0, pageSize).map((item) => <li key={item.payer_key} className="flex items-center justify-between gap-3 p-3">
@@ -191,14 +192,14 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
           <p className="text-sm text-muted">{kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan'}</p>
           {kind === 'payer' && picByType && <p className="text-sm text-muted">PIC Utama: {picByType.get(typeKey(String(item.payer_type ?? '')))?.pic_name ?? 'Belum ditetapkan'}</p>}
         </div>
-        <button className={control} disabled={saving} aria-label={'Ubah ' + item.payer_name}
-          onClick={() => { setEditing(item); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setMessage(''); setSaveError(''); }}>Ubah</button>
+        <Button variant="secondary" type="button" disabled={saving} aria-label={'Ubah ' + item.payer_name}
+          onClick={() => { setEditing(item); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setMessage(''); setSaveError(''); }}>Ubah</Button>
       </li>)}
     </ul>}
     {(page > 0 || rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman referensi">
-      <button className={control} disabled={loading || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
+      <Button variant="secondary" type="button" disabled={loading || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
       <span className="text-sm">Halaman {page + 1}</span>
-      <button className={control} disabled={loading || rows.length <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</button>
+      <Button variant="secondary" type="button" disabled={loading || rows.length <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</Button>
     </nav>}
   </section>;
 }

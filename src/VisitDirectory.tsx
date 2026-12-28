@@ -1,3 +1,5 @@
+import LoadingRows from './components/LoadingRows';
+import { Button } from './components/affectui/button-clean';
 import { BadgeCheck, ClipboardList, Handshake, Menu, PanelLeftClose, PanelLeftOpen, Settings2, Target, X } from 'lucide-react';
 import { IconButton } from './components/affectui/icon-button-clean';
 import PayerCrm, { payerProfileTabs, type PayerProfileTab } from './PayerCrm';
@@ -51,7 +53,6 @@ type FilterOptions = { units: string[]; payer_types: string[] };
 type Page = { rows: Visit[]; more: boolean; next_cursor: string | null };
 type Result<T> = { data: T | null; pending: boolean; error: boolean };
 
-const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm font-medium disabled:opacity-50';
 const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' });
 const formatDate = (value: string | null) => value ? date.format(new Date(value + 'T00:00:00Z')) : '—';
@@ -78,7 +79,7 @@ function useQuery<T>(request: (signal: AbortSignal) => PromiseLike<{ data: T | n
 function LoadError({ message, retry }: { message: string; retry: () => void }) {
   return <div role="alert" className="space-y-2 text-sm">
     <p className="text-danger">{message}</p>
-    <button className={control} onClick={retry}>Coba lagi</button>
+    <Button variant="secondary" type="button" onClick={retry}>Coba lagi</Button>
   </div>;
 }
 
@@ -196,20 +197,24 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
     ['discharged', 'Tanggal keluar', 'date', visit.discharged_on],
   ];
   return <form onSubmit={save} className="space-y-3">
-    {canManage && fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
+    {canManage && <fieldset className="rt-card grid gap-3 sm:grid-cols-2">
+      <legend className="px-1 font-semibold">Kunjungan dan penjamin</legend>
+      {fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
       {label}
       <input name={name ?? undefined} type={type ?? undefined} maxLength={120} defaultValue={value ?? ''}
         onChange={name === 'payer' ? (event) => setPayerName(event.target.value) : undefined}
-        disabled={pending} className={control + ' mt-1 block w-full'} />
-    </label>)}
+        disabled={pending} className="rt-input mt-1 block w-full" />
+    </label>)}</fieldset>}
+    <fieldset className="rt-card space-y-3">
+      <legend className="px-1 font-semibold">Atribusi</legend>
     {canManage && <PicAccountSelect client={client} workspace={workspace} label="PIC Kunjungan"
       value={pic} legacyName={visit.pic_user_id ? null : visit.pic_override} emptyLabel="Ikuti PIC otomatis"
       disabled={pending} onChange={setPic} />}
     <TouchpointPicker client={client} workspace={workspace} selected={visit.touchpoint} disabled={pending} />
     <fieldset className="space-y-2 rounded-lg border border-line p-3">
       <legend className="px-1 text-sm font-semibold">Teman UCC</legend>
-      <label className="block text-sm">Pasien dari Teman UCC
-        <select className={control + ' mt-1 block w-full'} value={ucc} disabled={pending}
+      <label className="rt-label">Pasien dari Teman UCC
+        <select className="rt-input mt-1 block w-full" value={ucc} disabled={pending}
           onChange={(event) => { setUcc(event.target.value); if (event.target.value !== 'yes') setAffiliate(null); }}>
           <option value="">Belum ditentukan</option>
           <option value="yes">Ya</option>
@@ -225,19 +230,20 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
       <p>Sample Rujukan</p>
       <p className="font-semibold">{sampleMatchLabel(sample.data)}</p>
     </div>}
-    <fieldset className="space-y-2 rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-semibold">Tindakan</legend>
+    </fieldset>
+    <fieldset className="rt-card space-y-2">
+      <legend className="px-1 font-semibold">Tindakan</legend>
       {procedureStatus === 'loading' && <p role="status" className="text-sm">Memuat referensi tindakan…</p>}
       {procedureStatus === 'error' && <div role="alert" className="text-sm">
         <p>Referensi tindakan gagal dimuat.</p>
-        <button type="button" className={control} onClick={() => retry((n) => n + 1)}>Coba lagi</button>
+        <Button type="button" variant="secondary" onClick={() => retry((n) => n + 1)}>Coba lagi</Button>
       </div>}
       {procedureStatus === 'ready' && choices.length === 0 && <p className="text-sm">Tambahkan tindakan di Setup Referensi.</p>}
       {selected.map((id, index) => {
         const chosen = choices.find((item) => item.id === id);
         return <div key={index} className="space-y-2 rounded border border-line p-2">
-          <label className="block text-sm">Nama Tindakan {index + 1}
-            <select className={control + ' mt-1 block w-full'} value={id}
+          <label className="rt-label">Nama Tindakan {index + 1}
+            <select className="rt-input mt-1 block w-full" value={id}
               disabled={pending || procedureStatus !== 'ready'}
               onChange={(event) => setSelected(selected.map((item, i) => i === index ? event.target.value : item))}>
               <option value="">Pilih tindakan</option>
@@ -246,18 +252,18 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
             </select>
           </label>
           <p className="text-sm">Kategori Perawatan: <strong>{chosen?.care_category ?? '—'}</strong></p>
-          <button className={control} type="button" disabled={pending} onClick={() => setSelected(selected.filter((_, i) => i !== index))}>Hapus baris</button>
+          <Button variant="destructive" type="button" disabled={pending} onClick={() => setSelected(selected.filter((_, i) => i !== index))}>Hapus baris</Button>
         </div>;
       })}
-      <button className={control} type="button"
+      <Button variant="secondary" type="button"
         disabled={pending || procedureStatus !== 'ready' || selected.length >= Math.min(50, choices.length) || selected.includes('')}
-        onClick={() => setSelected([...selected, ''])}>Tambah tindakan</button>
+        onClick={() => setSelected([...selected, ''])}>Tambah tindakan</Button>
     </fieldset>
-    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    <div className="flex flex-wrap gap-2">
-      <button type="button" className={control} disabled={pending} onClick={onCancel}>Batal</button>
-      {conflict ? <button type="button" className={control} onClick={onConflict}>Muat versi terbaru</button>
-        : <button type="submit" className={control} disabled={pending || (ucc === 'yes' && !affiliate)}>{pending ? 'Menyimpan…' : 'Simpan'}</button>}
+    {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
+    <div className="rt-actions visit-edit-actions">
+      {conflict ? <Button type="button" variant="ghost" onClick={onConflict}>Muat versi terbaru</Button>
+        : <Button type="submit" variant="primary" loading={pending} disabled={pending || (ucc === 'yes' && !affiliate)}>{pending ? 'Menyimpan…' : 'Simpan'}</Button>}
+      <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>Batal</Button>
     </div>
   </form>;
 }
@@ -293,53 +299,60 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
     element?.showModal();
     return () => element?.close();
   }, [inline]);
-  const fields = data ? [
-    ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
-    ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
-    ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
-    ['Teman UCC', data.ucc_referred === true ? data.ucc_affiliate_name : data.ucc_referred === false ? 'Bukan' : 'Belum ditentukan'],
-    ['PIC Kunjungan', data.pic_assignment?.name ?? data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
-    ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
-    ['Touch Point Pertama', data.touchpoint ? touchpointLabel(data.touchpoint) : 'Belum ditentukan'],
-    ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
-    ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
-      ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
+  const groups = data ? [
+    { title: 'Kunjungan', fields: [
+      ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
+      ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
+    ] },
+    { title: 'Penjamin dan pendapatan', fields: [
+      ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
+      ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
+    ] },
+    { title: 'Atribusi', fields: [
+      ['Teman UCC', data.ucc_referred === true ? data.ucc_affiliate_name : data.ucc_referred === false ? 'Bukan' : 'Belum ditentukan'],
+      ['PIC Kunjungan', data.pic_assignment?.name ?? data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
+      ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
+      ['Touch Point Pertama', data.touchpoint ? touchpointLabel(data.touchpoint) : 'Belum ditentukan'],
+      ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
+        ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
+    ] },
   ] : [];
   const content = <>
       <div className="mb-4 flex items-start justify-between gap-4">
         <h2 id="visit-title" className="text-xl font-semibold">{data?.patient_name ?? 'Detail kunjungan'}</h2>
-        <button className={control} autoFocus onClick={onClose}>Tutup</button>
+        <Button variant="ghost" type="button" autoFocus onClick={onClose}>Tutup</Button>
       </div>
-      {pending && <p role="status">Memuat detail…</p>}
+      {pending && <LoadingRows label="Memuat detail…" />}
       {error && <LoadError message="Detail kunjungan gagal dimuat." retry={retry} />}
-      {saved && !showEditor && <p role="status" className="mb-3 text-sm">Perubahan disimpan.</p>}
-      {data && !showEditor && <dl className="grid grid-cols-2 gap-4 text-sm">
-        {fields.map(([label, value]) => <div key={label}>
-          <dt className="text-muted">{label}</dt><dd className="break-words font-medium">{value ?? '—'}</dd>
-        </div>)}
-        {data.procedures?.length ? <div className="col-span-2">
-          <dt className="text-muted">Tindakan dan Kategori Perawatan</dt>
-          <dd className="break-words font-medium">
-            <ul className="space-y-1">
-              {data.procedures.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
-            </ul>
-          </dd>
-        </div> : null}
-      </dl>}
+      {saved && !showEditor && <p role="status" className="rt-notice" data-tone="success">Perubahan disimpan.</p>}
+      {data && !showEditor && <div className="space-y-4">
+        {groups.map(group => <section className="rt-card space-y-2" key={group.title}>
+          <h3 className="font-semibold">{group.title}</h3>
+          <dl className="rt-dl">{group.fields.map(([label, value]) => <div key={label}>
+            <dt>{label}</dt><dd>{value ?? '—'}</dd>
+          </div>)}</dl>
+        </section>)}
+        {data.procedures?.length ? <section className="rt-card space-y-2">
+          <h3 className="font-semibold">Tindakan dan Kategori Perawatan</h3>
+          <ul className="space-y-1">
+            {data.procedures.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
+          </ul>
+        </section> : null}
+      </div>}
       {data && (canEdit || data.can_edit_attribution) && !pending && (showEditor
         ? <EditVisit client={client} workspace={workspace} visit={data} canManage={canEdit} onCancel={() => setEditing(false)}
             onSaved={(visit) => { setSaved(visit); setEditing(false); onChange(); }}
             onConflict={() => { setSaved(null); setEditing(false); retry(); onChange(); }} />
-        : <button className={control + ' mt-4'} onClick={() => setEditing(true)}>Edit kunjungan</button>)}
+        : <Button variant="secondary" type="button" className="mt-4" onClick={() => setEditing(true)}>Edit kunjungan</Button>)}
       {data && !canEdit && !showEditor && <div className="mt-3 space-y-2 text-sm">
         {data.my_pic_claim === 'pending' && <p role="status">Klaim PIC menunggu ACC Manager.</p>}
         {data.my_pic_claim === 'rejected' && <p>Klaim PIC terakhir ditolak.</p>}
         {data.my_pic_claim === 'approved' && <p>Klaim PIC terakhir disetujui.</p>}
         {!data.can_edit_attribution && data.my_pic_claim !== 'pending' &&
-          <button className={control} disabled={claiming} onClick={claim}>
+          <Button variant="secondary" type="button" disabled={claiming} onClick={claim}>
             {claiming ? 'Mengajukan…' : 'Klaim PIC Kunjungan'}
-          </button>}
-        {claimError && <p role="alert">Klaim PIC gagal diajukan. Coba lagi.</p>}
+          </Button>}
+        {claimError && <p role="alert" className="rt-notice" data-tone="danger">Klaim PIC gagal diajukan. Coba lagi.</p>}
       </div>}
     </>;
   return inline
@@ -372,28 +385,39 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
 
   return <div className={inline && selected ? 'runtut-split' : undefined}>
     <section aria-label="Daftar kunjungan" className="min-w-0 space-y-4">
-    {pending && <p role="status">Memuat kunjungan…</p>}
+    {pending && <LoadingRows label="Memuat kunjungan…" />}
     {error && <LoadError message="Daftar kunjungan gagal dimuat." retry={retry} />}
-    {data?.rows.length === 0 && <p>Tidak ada kunjungan yang cocok.</p>}
-    {Boolean(data?.rows.length) && <ul className="divide-y divide-line rounded-xl border border-line">
-      {data?.rows.map((visit) => <li key={visit.id} className="grid gap-2 px-4 py-3 sm:grid-cols-3 sm:items-center">
-        <button className="min-h-10 text-left font-semibold text-link underline underline-offset-4"
-          onClick={(event) => { trigger.current = event.currentTarget; select(visit.id); }}>
-          {visit.patient_name}
-          {visit.registration && <span className="block text-xs font-normal text-muted">{visit.registration}</span>}
-        </button>
-        <div className="break-words text-sm">
-          <p>{visit.unit ?? '—'}</p>
-          {visit.payer_name && <p className="text-muted">{visit.payer_name} · {visit.payer_type ?? 'Belum terpetakan'}</p>}
-        </div>
-        <span className="text-sm text-muted">Keluar {formatDate(visit.discharged_on)}</span>
-      </li>)}
-    </ul>}
-    <nav aria-label="Paginasi kunjungan" className="flex flex-wrap items-center gap-3">
-      <button className={control} disabled={pageNumber === 1} onClick={previous}>Sebelumnya</button>
-      <span className="text-sm">Halaman {pageNumber}</span>
-      <button className={control} disabled={!data?.more || !data.next_cursor}
-        onClick={() => { if (data?.next_cursor) next(data.next_cursor); }}>Berikutnya</button>
+    {data?.rows.length === 0 && <p className="rt-empty">Tidak ada kunjungan yang cocok.</p>}
+    {!!data?.rows.length && <div className="rt-table-wrap visit-table-wrap">
+      <table className="rt-table visit-table" aria-label="Daftar pasien">
+        <thead><tr><th scope="col">Pasien</th><th scope="col">{inline && selected ? 'Unit dan penjamin' : 'Unit'}</th>
+          {!(inline && selected) && <th scope="col">Penjamin</th>}
+          <th scope="col">Tanggal keluar</th></tr></thead>
+        <tbody>{data.rows.map(visit => <tr key={visit.id} data-selected={selected === visit.id ? true : undefined}>
+          <th scope="row">
+            <button type="button" className="min-h-10 text-left font-semibold text-link underline underline-offset-4"
+              aria-current={selected === visit.id ? 'true' : undefined}
+              onClick={event => { trigger.current = event.currentTarget; select(visit.id); }}>
+              {visit.patient_name}{visit.registration && <small>{visit.registration}</small>}
+            </button>
+          </th>
+          <td><span className="visit-card-label">Unit</span>{visit.unit ?? '—'}
+            {inline && selected && <small>{visit.payer_name ?? '—'} · {visit.payer_type ?? 'Belum terpetakan'}</small>}
+          </td>
+          {!(inline && selected) && <td><span className="visit-card-label">Penjamin</span>
+            <div>{visit.payer_name ?? '—'}<small>{visit.payer_type ?? 'Belum terpetakan'}</small></div>
+          </td>}
+          <td><span className="visit-card-label">Tanggal keluar</span>{formatDate(visit.discharged_on)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+    <nav aria-label="Paginasi kunjungan" className="rt-pager">
+      <span>Halaman {pageNumber}</span>
+      <div className="rt-actions">
+      <Button variant="secondary" type="button" disabled={pageNumber === 1} onClick={previous}>Sebelumnya</Button>
+      <Button variant="secondary" type="button" disabled={!data?.more || !data.next_cursor}
+        onClick={() => { if (data?.next_cursor) next(data.next_cursor); }}>Berikutnya</Button>
+      </div>
     </nav>
     </section>
     {selected && <VisitDetail key={selected} client={client} workspace={workspace} id={selected} canEdit={canEdit} inline={inline} onChange={() => { retry(); onVisitChange(); }}
@@ -428,16 +452,16 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
     }}>
       <label className="block text-sm font-medium">
         Cari kunjungan
-        <input type="search" className={control + ' mt-1 block w-full'} maxLength={120}
+        <input type="search" className="rt-input mt-1 block w-full" maxLength={120}
           placeholder="Nama pasien, nomor RM, atau registrasi"
           value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })} />
       </label>
       <details className="rounded-lg border border-line p-3" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
-        <summary className="cursor-pointer text-sm font-medium">Filter kunjungan{activeFilters ? ' · aktif' : ''}</summary>
+        <summary className="visit-filter-toggle">Filter kunjungan{activeFilters ? ' · aktif' : ''}</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {fields.map(({ name, label, type }) => <label key={name} className="block min-w-0 text-sm">
             {label}
-            <input type={type} className={control + ' mt-1 block w-full min-w-0'} maxLength={120}
+            <input type={type} className="rt-input mt-1 block w-full min-w-0" maxLength={120}
               value={draft[name]} onChange={(event) => setDraft({ ...draft, [name]: event.target.value })} />
           </label>)}
           {([
@@ -445,7 +469,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
             ['payerType', 'Tipe Penjamin', options.data?.payer_types ?? []],
           ] as const).map(([name, label, values]) => <label key={name} className="block min-w-0 text-sm">
             {label}
-            <select className={control + ' mt-1 block w-full min-w-0'} value={draft[name]}
+            <select className="rt-input mt-1 block w-full min-w-0" value={draft[name]}
               disabled={options.pending || options.error}
               onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}>
               <option value="">Semua {name === 'unit' ? 'unit' : 'tipe penjamin'}</option>
@@ -457,11 +481,11 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
         {options.pending && <p role="status" className="mt-2 text-sm">Memuat pilihan filter…</p>}
         {options.error && <LoadError message="Pilihan filter gagal dimuat." retry={options.retry} />}
       </details>
-      {invalidRange && <p role="alert" className="text-sm text-danger">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
+      {invalidRange && <p role="alert" className="rt-notice" data-tone="danger">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
       <div className="flex gap-2">
-        <button type="submit" className={control} disabled={invalidRange}>Terapkan</button>
-        {(activeFilters || Object.values(draft).some(Boolean)) && <button type="button" className={control}
-          onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setCursors([null]); }}>Reset</button>}
+        <Button type="submit" variant="primary" disabled={invalidRange}>Terapkan</Button>
+        {(activeFilters || Object.values(draft).some(Boolean)) && <Button type="button" variant="ghost"
+          onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setCursors([null]); }}>Reset</Button>}
       </div>
     </form>
     <VisitPage key={JSON.stringify([filters, cursor])} client={client} workspace={workspace}
@@ -535,10 +559,10 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
     }).catch(() => { if (!abort.signal.aborted) setAccessResult({ id: workspaceId, access: null }); });
     return () => abort.abort();
   }, [client, workspaceId, accessVersion]);
-  if (pending) return <p role="status">Memuat workspace…</p>;
+  if (pending) return <LoadingRows label="Memuat workspace…" />;
   if (error) return <div className="runtut-content"><LoadError message="Workspace gagal dimuat." retry={retry} />{account}</div>;
   if (!workspace) return <div className="runtut-content"><p>Akun ini belum punya akses ke workspace.</p>{account}</div>;
-  if (accessResult?.id !== workspace.id) return <p role="status">Memuat izin fitur…</p>;
+  if (accessResult?.id !== workspace.id) return <LoadingRows label="Memuat izin fitur…" />;
   const access = accessResult.access;
   if (!access) return <div className="runtut-content"><LoadError message="Izin fitur gagal dimuat." retry={() => reloadAccess(n => n + 1)} />{account}</div>;
   const canEdit = membership?.role === 'owner';

@@ -1,3 +1,4 @@
+import LoadingRows from './components/LoadingRows';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Card, CardHeader, CardContent } from './components/affectui/card-clean';
@@ -5,7 +6,7 @@ import { Badge, type BadgeTone } from './components/affectui/badge-clean';
 import { Button } from './components/affectui/button-clean';
 import './workspace-plan.css';
 import WorkspaceSimrsRules from './WorkspaceSimrsRules';
-import { PicAccountSelect, picControl as control } from './PicAccounts';
+import { PicAccountSelect } from './PicAccounts';
 import { planUnits, readPlanWorkbook, type PlanKind, type PlanTarget } from './workspaceWorkbook';
 
 type Scope = { client: SupabaseClient; workspace: string; userId: string; canManage: boolean };
@@ -35,6 +36,7 @@ function currentStatus(row: Target, simrs?: SimrsActual) {
 }
 function statusTone(status: string): BadgeTone {
   if (status === 'Tercapai') return 'success';
+  if (status === 'Ada sisa target') return 'info';
   return status === 'Usulan' ? 'neutral' : 'warning';
 }
 function Metric({ label, actual, target, format = count, showProgress = true, targetLabel = 'Target' }: {
@@ -124,23 +126,23 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
     {(editing || canRecord) && <form className="grid gap-3 border-t border-line pt-3" onSubmit={save}>
       {editing && <PicAccountSelect client={client} workspace={workspace} value={pic} label="Akun PIC"
         disabled={busy} emptyLabel="Pilih akun PIC" onChange={setPic} />}
-      <label className="grid gap-1 text-sm">{editing ? 'Target ' : 'Aktual '}{row.kind === 'service' ? 'volume' : row.measure ?? 'proses'}
-        <input name="volume" type="number" className={control} step="any" min="0"
+      <label className="rt-label">{editing ? 'Target ' : 'Aktual '}{row.kind === 'service' ? 'volume' : row.measure ?? 'proses'}
+        <input name="volume" type="number" className="rt-input" step="any" min="0"
           max={editing && row.kind === 'service' ? row.rs_volume ?? undefined : percent ? 100 : undefined}
           required={!editing || row.kind === 'service'}
           defaultValue={(editing ? row.volume : actual?.volume) == null ? '' : (editing ? row.volume! : actual!.volume) * (percent ? 100 : 1)} />
       </label>
       {canManage && (row.kind === 'service' || (!editing && row.kind === 'program')) &&
-        <label className="grid gap-1 text-sm">{row.kind === 'program' ? 'Realisasi biaya' : editing ? 'Target revenue' : 'Aktual revenue'} (Rp)
-          <input name="finance" type="number" min="0" step="any" required={row.kind === 'service'} className={control}
+        <label className="rt-label">{row.kind === 'program' ? 'Realisasi biaya' : editing ? 'Target revenue' : 'Aktual revenue'} (Rp)
+          <input name="finance" type="number" min="0" step="any" required={row.kind === 'service'} className="rt-input"
             max={editing ? row.rs_revenue ?? undefined : undefined}
             defaultValue={(editing ? row.revenue : row.actual_finance) ?? ''} />
         </label>}
       {editing ? <label className="text-sm"><input type="checkbox" name="active" defaultChecked={row.active} /> Aktifkan target</label>
-        : <label className="grid gap-1 text-sm">Bukti / referensi aktual
-          <input name="evidence" className={control} maxLength={500} defaultValue={actual?.evidence ?? ''} required />
+        : <label className="rt-label">Bukti / referensi aktual
+          <input name="evidence" className="rt-input" maxLength={500} defaultValue={actual?.evidence ?? ''} required />
         </label>}
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
       <Button type="submit" className="justify-self-start" loading={busy} disabled={busy}>Simpan {editing ? 'target' : 'capaian'}</Button>
     </form>}
   </section>;
@@ -266,7 +268,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
     const [volume, finance] = rowMetrics(row);
     return <Card as="li" key={row.key} selected={open} className="plan-target">
       <CardHeader title={row.title} description={[row.unit, row.payer].filter(Boolean).join(' · ')}
-        action={<Badge size="md" tone={statusTone(status)}>{status}</Badge>} />
+        action={<Badge size="md" dot tone={statusTone(status)}>{status}</Badge>} />
       <CardContent>
         <div className="plan-metrics">
           {row.kind === 'service' ? <>
@@ -360,7 +362,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
                   detail?.scrollIntoView({ block: 'nearest' });
                 });
               }}><span>{row.title}<small>{row.unit} · {rowOwner(row)}</small></span>
-                <Badge tone="warning">{currentStatus(row, simrs[row.key])}</Badge></button>
+                <Badge size="md" dot tone={statusTone(currentStatus(row, simrs[row.key]))}>{currentStatus(row, simrs[row.key])}</Badge></button>
             </li>)}
           </ul>
         </CardContent>
@@ -381,9 +383,9 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
       <div>{rows && <p>{shown.length} ditampilkan · {activeCount} aktif{canManage ? ' · ' + (group.length - activeCount) + ' usulan' : ''}</p>}</div>
       {kind === 'service' && <Button variant="ghost" size="sm" onClick={() => reloadSimrs(n => n + 1)}>Muat ulang aktual SIMRS</Button>}
     </div>
-    {kind === 'service' && simrsError && <p role="alert" className="plan-notice">Aktual SIMRS gagal dimuat.</p>}
-    {error ? <Card><CardContent className="plan-empty"><p role="alert">{error}</p><Button variant="secondary" onClick={() => setRefresh(n => n + 1)}>Coba lagi</Button></CardContent></Card>
-      : !rows ? <Card><CardContent className="plan-empty"><p role="status">Memuat target…</p></CardContent></Card>
+    {kind === 'service' && simrsError && <p role="alert" className="rt-notice" data-tone="danger">Aktual SIMRS gagal dimuat.</p>}
+    {error ? <Card><CardContent className="plan-empty"><p role="alert" className="rt-notice" data-tone="danger">{error}</p><Button variant="secondary" onClick={() => setRefresh(n => n + 1)}>Coba lagi</Button></CardContent></Card>
+      : !rows ? <Card><CardContent className="plan-empty"><LoadingRows label="Memuat target…" /></CardContent></Card>
       : !shown.length ? <Card><CardContent className="plan-empty"><p>{attention ? 'Belum ada target yang perlu ditindaklanjuti pada pilihan ini.' : 'Belum ada target untuk periode dan unit ini.'}</p></CardContent></Card> : null}
     {!!shown.length && (layout === 'board' ? <div className="plan-board">
       {lanes.map(lane => <section key={lane.title} className="plan-lane" aria-label={lane.title}>
@@ -405,7 +407,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
             return <tbody key={row.key}>
               <tr>
                 <th scope="row">{row.title}<small>{[row.unit,row.payer].filter(Boolean).join(' · ')}</small></th>
-                <td><Badge size="md" tone={statusTone(status)}>{status}</Badge></td>
+                <td><Badge size="md" dot tone={statusTone(status)}>{status}</Badge></td>
                 <td>{rowOwner(row)}</td>
                 <td>{count(volume,percent)}<small>Target {count(row.volume,percent)}</small></td>
                 {kind !== 'kpi' && <td>{money(finance)}<small>{kind === 'service' ? 'Target ' + money(row.revenue) : 'Pagu ' + money(row.budget)}</small></td>}

@@ -1,7 +1,7 @@
+import { Button } from './components/affectui/button-clean';
 import { useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadEngine } from './workspaceWorkbook';
-import { picControl as control } from './PicAccounts';
 
 type Entry = { name: string; payer_type: string; pic: string };
 type Account = { id: string; name: string };
@@ -89,7 +89,7 @@ export default function PayerBulk({ client, workspace, onSaved }: {
   }
   return <details className="space-y-3 rounded-lg border border-line p-3">
     <summary className="cursor-pointer font-semibold">Impor Penjamin dari Excel</summary>
-    <label className="grid gap-1 text-sm">File Setup Referensi (.xlsx)
+    <label className="rt-label">File Setup Referensi (.xlsx)
       <input type="file" accept=".xlsx" disabled={busy} onChange={e => {
         const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void read(file);
       }} />
@@ -104,9 +104,9 @@ export default function PayerBulk({ client, workspace, onSaved }: {
         <input type="checkbox" checked={applyPic} disabled={busy || !matched.size} onChange={e => setApplyPic(e.target.checked)} />
         Perbarui PIC Utama pada {matched.size} tipe dengan nama akun yang cocok. {picGroups.size - matched.size} tipe lainnya dilewati.
       </label>}
-      <button className={control} type="button" disabled={busy} onClick={() => void save()}>{busy ? 'Menyimpan…' : 'Simpan impor'}</button>
+      <Button variant="primary" type="button" disabled={busy} onClick={() => void save()}>{busy ? 'Menyimpan…' : 'Simpan impor'}</Button>
     </div>}
     {result && <p role="status" className="text-sm">{result.added} penjamin baru, {result.updated} tipe diperbarui, {result.skipped} tanpa perubahan tipe. {result.pic} PIC per tipe diperbarui.</p>}
-    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
   </details>;
 }
