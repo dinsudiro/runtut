@@ -88,7 +88,7 @@ export default function PayerBulk({ client, workspace, onSaved }: {
     finally { setBusy(false); }
   }
   return <details className="space-y-3 rounded-lg border border-line p-3">
-    <summary className="cursor-pointer font-semibold">Impor Penjamin dari Excel</summary>
+    <summary className="visit-filter-toggle">Impor Penjamin dari Excel</summary>
     <label className="rt-label">File Setup Referensi (.xlsx)
       <input type="file" accept=".xlsx" disabled={busy} onChange={e => {
         const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void read(file);

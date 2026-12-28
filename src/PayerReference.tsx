@@ -1,3 +1,5 @@
+import ReferenceTable from './components/ReferenceTable';
+import { useReferenceEditor } from './components/useReferenceEditor';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -31,6 +33,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState(false);
+  const editor = useReferenceEditor();
   const [editing, setEditing] = useState<Reference | null>(null);
   const [name, setName] = useState('');
   const [type, setType] = useState('');
@@ -128,7 +131,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
         setSaveError(error?.code === '23505' ? 'Nama sudah terdaftar. Cari referensinya untuk mengubah nilai.' : 'Referensi gagal disimpan.');
         return;
       }
-      reset();
+      reset(); editor.close();
       setMessage('Referensi disimpan.');
       setRefresh((value) => value + 1);
     } catch {
@@ -139,8 +142,17 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
   }
 
   return <section className="space-y-5" aria-label="Setup Referensi">
+    <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
+      <label className="text-sm">Cari referensi {config.label}
+        <input type="search" className="rt-input mt-1 block" value={draft} maxLength={250}
+          onChange={(event) => setDraft(event.target.value)} />
+      </label>
+      <Button variant="secondary" type="submit">Cari</Button>
+    </form>
+    <Button type="button" onClick={() => { reset(); setMessage(''); editor.show(); }}>Tambah {config.label}</Button>
     {kind === 'payer' && <PayerBulk client={client} workspace={workspace} onSaved={() => setRefresh(value => value + 1)} />}
-    <form className="space-y-3 rounded-lg border border-line p-3" onSubmit={save}>
+    {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
+    {editor.open && <form ref={editor.formRef} className="space-y-3 rounded-lg border border-line p-3" onSubmit={save}>
       <h3 className="font-semibold">{editing ? 'Ubah ' + config.classification : 'Tambah referensi ' + config.label}</h3>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-sm">Nama {config.label}
@@ -170,33 +182,25 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
         <Button variant="primary" loading={saving} type="submit" disabled={saving || !name.trim() || !type.trim()}>
           {saving ? 'Menyimpan…' : 'Simpan referensi'}
         </Button>
-        {editing && <Button variant="ghost" type="button" disabled={saving} onClick={reset}>Batal</Button>}
+        {<Button variant="ghost" type="button" disabled={saving} onClick={() => { reset(); editor.close(); }}>Batal</Button>}
       </div>
-      {message && <p role="status">{message}</p>}
+
       {saveError && <p role="alert" className="rt-notice" data-tone="danger">{saveError}</p>}
-    </form>
-    <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
-      <label className="text-sm">Cari referensi {config.label}
-        <input type="search" className="rt-input mt-1 block" value={draft} maxLength={250}
-          onChange={(event) => setDraft(event.target.value)} />
-      </label>
-      <Button variant="secondary" type="submit">Cari</Button>
-    </form>
+    </form>}
+
     {loading && <LoadingRows label="Memuat referensi…" />}
     {listError && <div role="alert"><p>Referensi gagal dimuat.</p>
       <Button variant="secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Coba lagi</Button></div>}
     {!loading && !listError && rows.length === 0 && <p>Tidak ada referensi {config.label}.</p>}
-    {rows.length > 0 && <ul className="divide-y rounded-lg border border-line divide-line">
-      {rows.slice(0, pageSize).map((item) => <li key={item.payer_key} className="flex items-center justify-between gap-3 p-3">
-        <div className="min-w-0 break-words"><p className="font-medium">{item.payer_name}</p>
-          <p className="text-sm text-muted">{kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan'}</p>
-          {kind === 'payer' && picByType && <p className="text-sm text-muted">PIC Utama: {picByType.get(typeKey(String(item.payer_type ?? '')))?.pic_name ?? 'Belum ditetapkan'}</p>}
-        </div>
-        <Button variant="secondary" type="button" disabled={saving} aria-label={'Ubah ' + item.payer_name}
-          onClick={() => { setEditing(item); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setMessage(''); setSaveError(''); }}>Ubah</Button>
-      </li>)}
-    </ul>}
-    {(page > 0 || rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman referensi">
+    {rows.length > 0 && <ReferenceTable columns={[config.classification, ...(kind === 'payer' ? ['PIC Utama'] : [])]}
+      rows={rows.slice(0, pageSize).map(item => ({
+        id: item.payer_key, name: item.payer_name,
+        values: [kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan',
+          ...(kind === 'payer' ? [picByType?.get(typeKey(String(item.payer_type ?? '')))?.pic_name ?? 'Belum ditetapkan'] : [])],
+        action: <Button variant="secondary" type="button" disabled={saving} aria-label={'Ubah ' + item.payer_name}
+          onClick={() => { setEditing(item); editor.show(); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setMessage(''); setSaveError(''); }}>Ubah</Button>,
+      }))} />}
+    {(page > 0 || rows.length > pageSize) && <nav className="rt-pager" aria-label="Halaman referensi">
       <Button variant="secondary" type="button" disabled={loading || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
       <span className="text-sm">Halaman {page + 1}</span>
       <Button variant="secondary" type="button" disabled={loading || rows.length <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</Button>

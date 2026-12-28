@@ -301,18 +301,15 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
   return <section className="workspace-plan plan-shell" aria-label="Monitoring target">
     <div className="plan-main space-y-5">
     <Card as="section" className="plan-toolbar" aria-label="Filter dan pengaturan">
-      <div className="plan-toolbar-top">
-        <div><h3>{manage ? 'Kelola Target' : 'Pantau capaian'}</h3>
-          <p>{manage ? 'Susun alokasi dan tetapkan PIC per layanan.' : 'Target, aktual, dan progres tim per bulan.'}</p></div>
-        {canManage && <Button variant={manage ? 'secondary' : 'primary'} aria-pressed={manage}
-          onClick={() => setManage(!manage)}>{manage ? 'Kembali ke monitoring' : 'Kelola Target'}</Button>}
-
-      </div>
+      {manage && <div className="plan-toolbar-top"><div><h3>Kelola Target</h3>
+        <p>Susun alokasi dan tetapkan PIC per layanan.</p></div></div>}
       <div className="plan-filters">
         <label>Periode<input type="month" value={period} onChange={e => { if (e.target.value) setPeriod(e.target.value); setSelected(null); }} /></label>
         <label>Unit<select value={unit} onChange={e => { setUnit(e.target.value); setSelected(null); }}>
           <option value="">Semua unit</option>{planUnits.map(name => <option key={name}>{name}</option>)}
         </select></label>
+        {canManage && <Button variant={manage ? 'secondary' : 'primary'} aria-pressed={manage}
+          onClick={() => setManage(!manage)}>{manage ? 'Kembali ke monitoring' : 'Kelola Target'}</Button>}
       </div>
     </Card>
     {manage && canManage && <Card as="section" aria-label="Pengaturan target">
@@ -344,9 +341,10 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
     {notice && <p role="status" className="plan-notice">{notice}</p>}
     {!manage && rows && group.length > 0 && <section className="space-y-3" aria-label="Ringkasan periode">
       <div className="plan-summary">
-        <Card><CardContent><span>Target aktif</span><strong>{activeCount}</strong></CardContent></Card>
-        <Card><CardContent><span>Tercapai</span><strong>{activeCount - groupPending.length}</strong></CardContent></Card>
-        <Card><CardContent><span>Perlu tindak lanjut</span><strong>{groupPending.length}</strong></CardContent></Card>
+        <Card><CardContent><span>Target aktif</span><strong>{nf.format(activeCount)}</strong></CardContent></Card>
+        <Card><CardContent><span>Tercapai</span><strong>{nf.format(activeCount - groupPending.length)}</strong>
+          {activeCount > 0 && <progress aria-label="Proporsi target tercapai" value={activeCount - groupPending.length} max={activeCount} />}</CardContent></Card>
+        <Card><CardContent><span>Perlu tindak lanjut</span><strong>{nf.format(groupPending.length)}</strong></CardContent></Card>
       </div>
       {groupPending.length > 0 && <Card as="section" aria-label="Prioritas periode">
         <CardHeader title="Perlu ditindaklanjuti" />
@@ -389,7 +387,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
       : !shown.length ? <Card><CardContent className="plan-empty"><p>{attention ? 'Belum ada target yang perlu ditindaklanjuti pada pilihan ini.' : 'Belum ada target untuk periode dan unit ini.'}</p></CardContent></Card> : null}
     {!!shown.length && (layout === 'board' ? <div className="plan-board">
       {lanes.map(lane => <section key={lane.title} className="plan-lane" aria-label={lane.title}>
-        <h4>{lane.title} <Badge count={lane.items.length} max={999} /></h4>
+        <h4><Badge size="md" dot tone={lane.title === 'Tercapai' ? 'success' : lane.title === 'Dalam pencapaian' ? 'info' : lane.title === 'Usulan' ? 'neutral' : 'warning'}>{lane.title}</Badge> <span>{nf.format(lane.items.length)}</span></h4>
         {lane.items.length ? <ul>{lane.items.map(card)}</ul> : <p>Belum ada target.</p>}
       </section>)}
     </div> : wide ? <div className="plan-table-wrap">

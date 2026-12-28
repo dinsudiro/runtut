@@ -2,7 +2,7 @@ import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { BadgeCheck, ClipboardList, Handshake, Menu, PanelLeftClose, PanelLeftOpen, Settings2, Target, X } from 'lucide-react';
 import { IconButton } from './components/affectui/icon-button-clean';
-import PayerCrm, { payerProfileTabs, type PayerProfileTab } from './PayerCrm';
+import PayerCrm, { type PayerProfileTab } from './PayerCrm';
 import WorkspacePlan, { workspaceTargetKinds } from './WorkspacePlan';
 import WorkspaceRbac, { type WorkspaceAccess } from './WorkspaceRbac';
 import WorkspaceAnalytics, { analyticsWorkspaceId } from './WorkspaceAnalytics';
@@ -589,10 +589,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       ...(allowed.references ? references : []),
       ...(access.admin ? [['rbac', 'Kelola Anggota Tim'] as const] : []),
     ], referenceView, setReferenceKind),
-    crm: [
-      { id: 'portfolio', label: 'Portofolio Penjamin', selected: !payer, choose: () => setPayer(null) },
-      ...(payer ? submenu(payerProfileTabs.map(tab => [tab, tab] as const), payerTab, setPayerTab) : []),
-    ],
+    crm: [],
   };
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
   const menuIcons = {
@@ -614,6 +611,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
           const current = active === key ? (children[key].length ? 'true' : 'page') : undefined;
           const navigate = () => {
             if (!children[key].length) menuDialog.current?.close();
+            if (key === 'crm' && active === 'crm') setPayer(null);
             setApprovalVisit(null);
             setPage(key);
             if (compact) setRail(false);

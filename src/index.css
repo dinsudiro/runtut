@@ -220,3 +220,19 @@ body:has(dialog[open]) { overflow:hidden; }
 @media (max-width:639px) {
   .visit-edit-actions > button { width:100%; }
 }
+
+.crm-split { display:grid; gap:16px; align-items:start; }
+.crm-portfolio-inactive { display:none; }
+.crm-portfolio-row { display:grid; gap:4px 8px; }
+.crm-portfolio-row[aria-current=true] { background:var(--primary-soft); }
+.crm-payer-note { display:flex; align-items:center; gap:6px; color:var(--muted); }
+.crm-payer-note svg { flex:none; }
+.crm-contribution { text-align:right; font-variant-numeric:tabular-nums; }
+.crm-timeline { margin-inline-start:8px; padding-inline-start:16px; border-inline-start:1px solid var(--line); }
+.crm-timeline li { position:relative; background:var(--surface); }
+.crm-timeline li::before { content:""; position:absolute; inset-inline-start:-21px; top:16px; width:8px; height:8px; border-radius:50%; background:var(--primary); }
+@media (min-width:1280px) {
+  .crm-split { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); }
+  .crm-portfolio-inactive { display:block; }
+  .crm-back { display:none; }
+}

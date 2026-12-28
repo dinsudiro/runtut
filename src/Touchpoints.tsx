@@ -1,3 +1,5 @@
+import ReferenceTable from './components/ReferenceTable';
+import { useReferenceEditor } from './components/useReferenceEditor';
 import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -83,6 +85,7 @@ export function TouchpointPicker({ client, workspace, selected, disabled }: Scop
 
 export default function TouchpointSetup({ client, workspace }: Scope) {
   const { data, error, reload } = useCatalog({ client, workspace });
+  const editor = useReferenceEditor();
   const [editing, setEditing] = useState<Reference | null>(null);
   const [kind, setKind] = useState<Kind>('campaign');
   const [name, setName] = useState('');
@@ -109,12 +112,14 @@ export default function TouchpointSetup({ client, workspace }: Scope) {
         setSaveError(response.error.code === '23505' ? 'Nama sudah dipakai pada jenis yang sama.' : 'Referensi gagal disimpan.');
         return;
       }
-      select(null); setMessage('Referensi disimpan.'); reload();
+      select(null); editor.close(); setMessage('Referensi disimpan.'); reload();
     } catch { setSaveError('Referensi gagal disimpan. Coba lagi.'); }
     finally { setBusy(false); }
   }
   return <section className="space-y-4" aria-label="Campaign & Event">
-    <form className="space-y-3" onSubmit={save}>
+    <Button type="button" onClick={() => { select(null); editor.show(); }}>Tambah Campaign atau Event</Button>
+    {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
+    {editor.open && <form ref={editor.formRef} className="space-y-3" onSubmit={save}>
       <label className="rt-label">Jenis
         <select className="rt-input mt-1 block w-full" value={kind} disabled={busy || !!editing}
           onChange={(event) => setKind(event.target.value as Kind)}>
@@ -143,19 +148,18 @@ export default function TouchpointSetup({ client, workspace }: Scope) {
       {data?.staff.length === 0 && <p className="text-sm">Belum ada akun staf bernama di workspace ini.</p>}
       <div className="flex gap-2">
         <Button variant="primary" type="submit" loading={busy} disabled={busy || !data || !pic}>{editing ? 'Simpan perubahan' : 'Tambah referensi'}</Button>
-        {editing && <Button type="button" variant="ghost" disabled={busy} onClick={() => select(null)}>Batal</Button>}
+        <Button type="button" variant="ghost" disabled={busy} onClick={() => { select(null); editor.close(); }}>Batal</Button>
       </div>
-    </form>
-    {message && <p role="status">{message}</p>}
+    </form>}
+
     {saveError && <p role="alert" className="rt-notice" data-tone="danger">{saveError}</p>}
     {error && <Button type="button" variant="ghost" onClick={reload}>Muat ulang referensi</Button>}
-    {data && data.items.length > 0 && <ul className="divide-y rounded-lg border border-line divide-line">
-      {data.items.map((item) => <li key={item.id} className="space-y-2 p-3 text-sm">
-        <p className="break-words font-semibold">{touchpointLabel(item)}</p>
-        <p>{item.code}</p>
-        <p>{currency.format(item.spend)} · {data.staff.find((staff) => staff.id === item.pic_user_id)?.name ?? 'Akun staf tidak tersedia'}</p>
-        <Button type="button" variant="secondary" disabled={busy} onClick={() => select(item)}>Ubah</Button>
-      </li>)}
-    </ul>}
+    {data && data.items.length > 0 && <ReferenceTable columns={['Kode', 'Biaya', 'PIC']} rows={data.items.map(item => ({
+      id: item.id, name: touchpointLabel(item),
+      values: [item.code, <span className="rt-num">{currency.format(item.spend)}</span>,
+        data.staff.find(staff => staff.id === item.pic_user_id)?.name ?? 'Akun staf tidak tersedia'],
+      action: <Button type="button" variant="secondary" disabled={busy} aria-label={'Ubah ' + item.name}
+        onClick={() => { select(item); editor.show(); }}>Ubah</Button>,
+    }))} />}
   </section>;
 }
