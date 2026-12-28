@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export const picControl = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
+export const picControl = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 type Scope = { client: SupabaseClient; workspace: string };
 type Member = { id: string; name: string };
 
@@ -74,7 +74,7 @@ function ClaimDetails({ row }: { row: Claim }) {
   ];
   return <dl className="grid grid-cols-2 gap-3 text-sm">
     {fields.map(([label, value]) => <div key={label} className="min-w-0">
-      <dt className="text-slate-600">{label}</dt>
+      <dt className="text-muted">{label}</dt>
       <dd className="break-words font-medium">{value ?? '—'}</dd>
     </div>)}
   </dl>;
@@ -151,10 +151,10 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
     {rows && <div className="runtut-review-grid">
       <section className="runtut-detail-panel space-y-3" aria-label="Klaim PIC Kunjungan">
       <h3 className="font-semibold">Klaim PIC Kunjungan <span className="runtut-review-count">{rows.length}</span></h3>
-      {rows.length === 0 ? <p className="text-sm">Belum ada klaim untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border">
+      {rows.length === 0 ? <p className="text-sm">Belum ada klaim untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border border-line divide-line">
         {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
           <h4 className="break-words font-semibold">{!canManage && row.status === 'approved' && row.visit_id
-            ? <button type="button" className="text-left text-emerald-900 underline" onClick={() => row.visit_id && onOpenVisit(row.visit_id)}>
+            ? <button type="button" className="text-left text-link underline" onClick={() => row.visit_id && onOpenVisit(row.visit_id)}>
                 {row.patient_name ?? 'Buka kunjungan'}
               </button>
             : row.patient_name ?? 'Nama pasien tidak tersedia'}</h4>
@@ -165,7 +165,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
       </section>
       <section className="runtut-detail-panel space-y-3" aria-label="Pengajuan Teman UCC">
       <h3 className="font-semibold">Pengajuan Teman UCC <span className="runtut-review-count">{uccRows.length}</span></h3>
-      {uccRows.length === 0 ? <p className="text-sm">Belum ada pengajuan untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border">
+      {uccRows.length === 0 ? <p className="text-sm">Belum ada pengajuan untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border border-line divide-line">
         {uccRows.map((row) => <li key={row.id} className="space-y-2 p-3">
           <h4 className="break-words font-semibold">{row.affiliate_name}</h4>
           {row.visit_id ? <>
@@ -173,7 +173,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
             <ClaimDetails row={row} />
           </> : <div className="text-sm">
             <p className="break-words">Pengaju {row.requester_name}</p>
-            <p className="text-slate-600">Kunjungan tidak tercatat pada pengajuan ini.</p>
+            <p className="text-muted">Kunjungan tidak tercatat pada pengajuan ini.</p>
           </div>}
           {canReview ? reviewControls(row.id, row.affiliate_name, 'ucc') : decisionStatus(row.status, row.reviewed_at)}
         </li>)}
