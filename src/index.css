@@ -236,3 +236,13 @@ body:has(dialog[open]) { overflow:hidden; }
   .crm-portfolio-inactive { display:block; }
   .crm-back { display:none; }
 }
+
+.runtut-sidebar-account .ui-buttonc { min-height:40px; }
+.ui-icbc { --ui-icbc-wash:var(--subtle); }
+.ui-buttonc[data-variant="primary"], .ui-icbc[data-variant="primary"] {
+  --ui-btnc-solid-hover:var(--primary);
+  --ui-icbc-solid-hover:var(--primary);
+}
+@media (pointer:coarse) {
+  .runtut-sidebar-account .ui-buttonc { min-height:44px; }
+}

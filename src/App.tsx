@@ -1,3 +1,4 @@
+import { Moon, Sun } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
@@ -6,7 +7,33 @@ import { Button } from './components/affectui/button-clean';
 
 const input = 'mt-1.5 w-full rounded-lg border border-control bg-surface px-3 py-2.5';
 
+function useTheme() {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
+
+  useEffect(() => {
+    function syncTheme(event: StorageEvent) {
+      if (event.key !== 'runtut-theme' && event.key !== null) return;
+      const theme = event.newValue === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+      setDark(theme === 'dark');
+    }
+    window.addEventListener('storage', syncTheme);
+    return () => window.removeEventListener('storage', syncTheme);
+  }, []);
+
+  function toggle() {
+    const theme = dark ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('runtut-theme', theme); } catch { /* The current theme still applies. */ }
+    setDark(theme === 'dark');
+  }
+
+  return { dark, toggle };
+}
+
 function AuthScreen({ client }: { client: SupabaseClient }) {
+  const { dark, toggle } = useTheme();
+  const ThemeIcon = dark ? Sun : Moon;
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
@@ -72,7 +99,13 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
           <VisitDirectory key={session.user.id} client={client} userId={session.user.id} account={
             <footer className="runtut-sidebar-account">
               <strong>{session.user.user_metadata?.full_name || session.user.email}</strong>
-              <Button variant="secondary" size="sm" type="button" onClick={signOut} loading={pending} disabled={pending}>Keluar</Button>
+              <div className="rt-actions">
+                <Button variant="ghost" size="sm" type="button" onClick={toggle}>
+                  <ThemeIcon size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {dark ? 'Mode terang' : 'Mode gelap'}
+                </Button>
+                <Button variant="secondary" size="sm" type="button" onClick={signOut} loading={pending} disabled={pending}>Keluar</Button>
+              </div>
             </footer>
           } />
         </div>
