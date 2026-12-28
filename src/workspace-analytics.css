@@ -1,20 +1,20 @@
 .analytics-workspace { display: grid; gap: 1rem; min-width: 0; }
-.analytics-panel { display: grid; gap: .875rem; min-width: 0; padding: 1rem; border: 1px solid #e2e8f0; border-radius: .875rem; background: white; color: #0f172a; }
+.analytics-panel { display: grid; gap: .875rem; min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .875rem; background: var(--surface); color: var(--ink); }
 .analytics-panel h2 { font-size: 1rem; font-weight: 650; }
 .analytics-panel label { display: grid; min-width: 0; gap: .35rem; font-size: .875rem; font-weight: 550; }
-.analytics-panel :is(input, select) { width: 100%; min-width: 0; height: 2.625rem; padding: 0 .625rem; border: 1px solid #94a3b8; border-radius: .5rem; background: white; }
+.analytics-panel :is(input, select) { width: 100%; min-width: 0; height: 2.625rem; padding: 0 .625rem; border: 1px solid var(--control); border-radius: .5rem; background: var(--surface); }
 .analytics-panel button { justify-self: start; }
-.analytics-panel [role="alert"] { color: #b91c1c; }
+.analytics-panel [role="alert"] { color: var(--danger); }
 .analytics-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; }
 .analytics-scroll { overflow: auto; }
 .analytics-scroll table { width: 100%; text-align: left; border-collapse: collapse; font-size: .875rem; }
-.analytics-scroll :is(th, td) { padding: .625rem; border-bottom: 1px solid #e2e8f0; }
-.analytics-scroll th { white-space: nowrap; background: #f8fafc; }
+.analytics-scroll :is(th, td) { padding: .625rem; border-bottom: 1px solid var(--line); }
+.analytics-scroll th { white-space: nowrap; background: var(--subtle); }
 .analytics-track { width: 42%; min-width: 6rem; }
-.analytics-track div { position: relative; height: .625rem; border-radius: .25rem; background: #f1f5f9; }
+.analytics-track div { position: relative; height: .625rem; border-radius: .25rem; background: var(--subtle); }
 .analytics-track span { position: absolute; height: 100%; }
-.analytics-zero { left: 50%; border-left: 1px solid #64748b; }
-.analytics-bar { background: #0369a1; border-radius: .125rem; }
+.analytics-zero { left: 50%; border-left: 1px solid var(--muted); }
+.analytics-bar { background: var(--primary); border-radius: .125rem; }
 .analytics-save { grid-template-columns: minmax(0, 20rem) auto; justify-content: start; align-items: end; }
 .analytics-save p { grid-column: 1 / -1; }
 @media (max-width: 480px) {
@@ -23,13 +23,22 @@
 .analytics-pivot caption { padding: 0 0 .5rem; text-align: left; }
 .analytics-pivot :is(th, td) { min-width: 6rem; }
 .analytics-pivot :is(th, td):not(:first-child) { text-align: right; }
-.analytics-pivot th:first-child { position: sticky; left: 0; max-width: min(10rem, 38vw); white-space: normal; overflow-wrap: anywhere; }
+.analytics-pivot th:first-child { position: sticky; left: 0; background: var(--surface); max-width: min(10rem, 38vw); white-space: normal; overflow-wrap: anywhere; }
 .analytics-options { display: flex; flex-wrap: wrap; gap: .5rem 1rem; min-width: 0; }
 .analytics-options legend { margin-bottom: .35rem; font-size: .875rem; font-weight: 650; }
 .analytics-options label { display: flex; align-items: center; }
 .analytics-options input { width: 1rem; height: 1rem; }
-.analytics-pivot-total { background: #eff6ff; font-weight: 600; }
-.analytics-pivot small { color: #475569; font-weight: 400; }
+.analytics-pivot-total { background: var(--subtle); font-weight: 600; }
+.analytics-pivot small { color: var(--muted); font-weight: 400; }
 .analytics-workspace > button { justify-self: start; }
 .analytics-panel[hidden] { display: none; }
-.analytics-error { color: #b91c1c; }
+.analytics-error { color: var(--danger); }
+
+.analytics-pivot tfoot > tr > * { background:var(--subtle); font-weight:600; }
+.analytics-layout,.analytics-results,.analytics-setup-panel { display:grid; gap:16px; min-width:0; align-content:start; }
+.analytics-setup-panel > button { justify-self:start; }
+@media (min-width:1280px) {
+  .analytics-layout[data-setup-open=true] { grid-template-columns:320px minmax(0,1fr); align-items:start; }
+  .analytics-layout[data-setup-open=true] > .analytics-setup-panel { grid-column:1; grid-row:1; position:sticky; top:76px; max-height:calc(100dvh - 92px); overflow:auto; }
+  .analytics-layout[data-setup-open=true] > .analytics-results { grid-column:2; grid-row:1; }
+}

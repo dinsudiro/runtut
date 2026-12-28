@@ -50,7 +50,7 @@ function Trend({ points, format }: { points: Point[]; format: (value: number | n
   const x = (i: number) => 60 + i * (width - 110) / Math.max(1, points.length - 1);
   const y = (value: number) => 20 + (high - value) * 135 / (high - low || 1);
   return <div className="analytics-scroll"><svg width={width} height="200" role="img" aria-label="Grafik garis per bulan">
-    <line x1="52" x2={width - 12} y1={y(0)} y2={y(0)} stroke="#94a3b8" />
+    <line x1="52" x2={width - 12} y1={y(0)} y2={y(0)} style={{ stroke: 'var(--line)' }} />
     {points.map((point, i) => {
       const previous = points[i - 1];
       const consecutive = previous && /^\d{4}-\d{2}$/.test(previous.label) && /^\d{4}-\d{2}$/.test(point.label)
@@ -58,9 +58,9 @@ function Trend({ points, format }: { points: Point[]; format: (value: number | n
         + Number(point.label.slice(5)) - Number(previous.label.slice(5)) === 1;
       return <g key={point.label}>
         {consecutive && previous.value != null && point.value != null &&
-          <line x1={x(i - 1)} x2={x(i)} y1={y(previous.value)} y2={y(point.value)} stroke="#0369a1" strokeWidth="2" />}
-        {point.value != null && <circle cx={x(i)} cy={y(point.value)} r="4" fill="#0369a1"><title>{point.label} · {format(point.value)}</title></circle>}
-        <text x={x(i)} y="182" textAnchor="middle" fontSize="11" fill="#334155">{point.label}</text>
+          <line x1={x(i - 1)} x2={x(i)} y1={y(previous.value)} y2={y(point.value)} style={{ stroke: 'var(--primary)' }} strokeWidth="2" />}
+        {point.value != null && <circle cx={x(i)} cy={y(point.value)} r="4" style={{ fill: 'var(--primary)' }}><title>{point.label} · {format(point.value)}</title></circle>}
+        <text x={x(i)} y="182" textAnchor="middle" fontSize="12" style={{ fill: 'var(--muted)' }}>{point.label}</text>
       </g>;
     })}
   </svg></div>;
@@ -130,6 +130,8 @@ function Results({ report, catalog }: { report: Report; catalog: Dataset[] }) {
     (measure?.money && config.operation !== 'count' ? money : number).format(value);
   const rowLabel = dataset?.dimensions.find(d => d.key === config.dimension)?.label ?? 'Kelompok';
   const columnLabel = dataset?.dimensions.find(d => d.key === config.breakdown)?.label ?? 'Rincian';
+  const signed = points.some(point => (point.value ?? 0) < 0);
+  const barScale = signed ? 50 : 100;
   const max = Math.max(1, ...points.map(p => Math.abs(p.value ?? 0)));
   return <section className="analytics-panel" aria-label="Hasil analisis">
     <h2>{dataset?.label} · {measure?.label}</h2>
@@ -149,10 +151,10 @@ function Results({ report, catalog }: { report: Report; catalog: Dataset[] }) {
           <tbody>{points.map(point => <tr key={JSON.stringify([point.label, point.series])}>
             <td>{point.label}</td>{config.breakdown && <td>{point.series}</td>}<td>{format(point.value)}</td>
             {config.chart === 'bar' && <td className="analytics-track"><div aria-hidden="true">
-              <span className="analytics-zero" />
+              {signed && <span className="analytics-zero" />}
               {point.value != null && <span className="analytics-bar" style={{
-                width: Math.abs(point.value) / max * 50 + '%',
-                left: (point.value < 0 ? 50 - Math.abs(point.value) / max * 50 : 50) + '%',
+                width: Math.abs(point.value) / max * barScale + '%',
+                left: (signed ? (point.value < 0 ? 50 - Math.abs(point.value) / max * barScale : 50) : 0) + '%',
               }} />}
             </div></td>}
           </tr>)}</tbody>
@@ -319,6 +321,9 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
       {savedError && <p role="alert">{savedError}</p>}
     </section>
 
+    <div className="analytics-layout" data-setup-open={setupOpen}>
+      <div className="analytics-results">
+        {!report && !loading && !error && <p className="rt-card rt-empty">Pilih sumber data, lalu jalankan analisis.</p>}
     {loading && <p role="status">Memuat hasil analisis…</p>}
     {error && <p className="analytics-error" role="alert">{error}</p>}
     {report && <Results report={report} catalog={catalog} />}
@@ -328,6 +333,8 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
       {notice && <p role="status">{notice}</p>}
     </section>}
 
+      </div>
+      <div className="analytics-setup-panel">
     <Button type="button" aria-expanded={setupOpen} aria-controls="analytics-setup"
       onClick={() => setSetupOpen(open => !open)}>
       {setupOpen ? 'Tutup pengaturan analisis' : 'Atur analisis'}
@@ -378,5 +385,7 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
       </>}
       {dataset && <Button type="submit" disabled={loading}>{loading ? 'Memuat…' : 'Jalankan analisis'}</Button>}
     </form>
+      </div>
+    </div>
   </div>;
 }
