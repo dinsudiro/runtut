@@ -131,7 +131,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
         setSaveError(error?.code === '23505' ? 'Nama sudah terdaftar. Cari referensinya untuk mengubah nilai.' : 'Referensi gagal disimpan.');
         return;
       }
-      reset(); editor.close();
+      reset(); editor.close(true);
       setMessage('Referensi disimpan.');
       setRefresh((value) => value + 1);
     } catch {
@@ -149,7 +149,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
       </label>
       <Button variant="secondary" type="submit">Cari</Button>
     </form>
-    <Button type="button" onClick={() => { reset(); setMessage(''); editor.show(); }}>Tambah {config.label}</Button>
+    <Button ref={editor.addButtonRef} type="button" onClick={() => { reset(); setMessage(''); editor.show(); }}>Tambah {config.label}</Button>
     {kind === 'payer' && <PayerBulk client={client} workspace={workspace} onSaved={() => setRefresh(value => value + 1)} />}
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {editor.open && <form ref={editor.formRef} className="space-y-3 rounded-lg border border-line p-3" onSubmit={save}>

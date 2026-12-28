@@ -2,6 +2,7 @@
 import "./button-clean.css";
 
 import {
+  forwardRef,
   isValidElement,
   useEffect,
   useLayoutEffect,
@@ -30,7 +31,7 @@ export type ButtonProps = ComponentPropsWithoutRef<"button"> & {
   iconRight?: ReactNode;
 };
 
-export function Button({
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({
   variant = "primary",
   size = "md",
   loading = false,
@@ -43,7 +44,7 @@ export function Button({
   onPointerEnter,
   type = "button",
   ...rest
-}: ButtonProps) {
+}, forwardedRef) {
   // The shimmer copies the label, so it only works on plain text
   const text = typeof children === "string" ? children : undefined;
   // An empty string or false is no label – the icon stays centered
@@ -95,7 +96,11 @@ export function Button({
         data-icon-left={(!iconOnly && Boolean(icon)) || undefined}
         data-icon-right={(!iconOnly && Boolean(iconRight)) || undefined}
         data-ready={ready || undefined}
-        ref={inner}
+        ref={element => {
+          inner.current = element;
+          if (typeof forwardedRef === "function") forwardedRef(element);
+          else if (forwardedRef) forwardedRef.current = element;
+        }}
         disabled={disabled}
         aria-busy={loading || undefined}
         aria-disabled={loading || undefined}
@@ -133,7 +138,7 @@ export function Button({
       </button>
     </>
   );
-}
+});
 
 const VARIANTS = ["primary", "secondary", "ghost", "destructive"];
 const SIZES = ["sm", "md", "lg"];

@@ -163,7 +163,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
         return;
       }
       setStatus(editing ? 'Perubahan Teman UCC disimpan.' : 'Teman UCC terdaftar.');
-      reset(); editor.close(); setSearch(''); setPage(0); setRefresh((value) => value + 1);
+      reset(); editor.close(true); setSearch(''); setPage(0); setRefresh((value) => value + 1);
     } catch {
       setError('Teman UCC gagal disimpan. Coba lagi.');
     } finally { setBusy(false); }
@@ -174,7 +174,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
       <input type="search" className="rt-input mt-1 block w-full" value={search} maxLength={200}
         onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
     </label>
-    <Button type="button" onClick={() => { reset(); setStatus(''); setError(''); editor.show(); }}>Tambah Teman UCC</Button>
+    <Button ref={editor.addButtonRef} type="button" onClick={() => { reset(); setStatus(''); setError(''); editor.show(); }}>Tambah Teman UCC</Button>
     {status && <p role="status" className="rt-notice" data-tone="success">{status}</p>}
     {editor.open && <form ref={editor.formRef} className="space-y-2 rounded-lg border border-line p-3" onSubmit={save}>
       <label className="rt-label">Nama affiliator Ummi Care Club

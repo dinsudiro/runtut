@@ -1,7 +1,7 @@
 import { Badge } from './components/affectui/badge-clean';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 type Scope = { client: SupabaseClient; workspace: string };
@@ -88,6 +88,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const reviewNotice = useRef<HTMLParagraphElement>(null);
   const [decision, setDecision] = useState<{ id: string; name: string; approve: boolean; kind: 'pic' | 'ucc' } | null>(null);
   useEffect(() => {
     const abort = new AbortController();
@@ -122,6 +123,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
         if (response.error.code !== 'PT409') return;
       } else {
         setMessage(decision.approve ? 'Pengajuan disetujui.' : 'Pengajuan ditolak.');
+        requestAnimationFrame(() => reviewNotice.current?.focus());
       }
       setDecision(null); setRefresh((value) => value + 1);
     } catch { setError('Keputusan gagal disimpan. Coba lagi.'); }
@@ -130,11 +132,15 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
   function reviewControls(id: string, name: string, kind: 'pic' | 'ucc') {
     if (decision?.id === id && decision.kind === kind) return <div className="rounded-lg bg-subtle p-3 space-y-2 text-sm">
       <p>{decision.approve ? 'Setujui' : 'Tolak'} pengajuan untuk {name}?</p>
-      <Button variant={decision?.approve ? 'primary' : 'destructive'} type="button" loading={busy} disabled={busy} onClick={review}>Konfirmasi</Button>{' '}
-      <Button variant="ghost" type="button" disabled={busy} onClick={() => setDecision(null)}>Batal</Button>
+      <Button autoFocus variant={decision?.approve ? 'primary' : 'destructive'} type="button" loading={busy} disabled={busy} onClick={review}>Konfirmasi</Button>{' '}
+      <Button variant="ghost" type="button" disabled={busy} onClick={event => {
+        const item = event.currentTarget.closest('li');
+        setDecision(null);
+        requestAnimationFrame(() => item?.querySelector<HTMLButtonElement>('button[data-review-action]')?.focus());
+      }}>Batal</Button>
     </div>;
     return <div className="flex gap-2">
-      <Button variant="primary" type="button" disabled={busy} onClick={() => setDecision({ id, name, kind, approve: true })}>ACC</Button>
+      <Button data-review-action variant="primary" type="button" disabled={busy} onClick={() => setDecision({ id, name, kind, approve: true })}>ACC</Button>
       <Button variant="destructive" type="button" disabled={busy} onClick={() => setDecision({ id, name, kind, approve: false })}>Tolak</Button>
     </div>;
   }
@@ -147,7 +153,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
     </p>;
   }
   return <section className="space-y-4" aria-label="Approval">
-    {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
+    {message && <p ref={reviewNotice} tabIndex={-1} role="status" className="rt-notice" data-tone="success">{message}</p>}
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
       {!rows && <Button variant="secondary" type="button" onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</Button>}
     </div>}

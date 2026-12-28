@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Button } from './components/affectui/button-clean';
 import './workspace-analytics.css';
@@ -38,9 +38,13 @@ const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR
 function Select({ label, value, options, onChange }: {
   label: string; value: string; options: Option[]; onChange: (value: string) => void;
 }) {
-  return <label>{label}<select value={value} onChange={e => onChange(e.target.value)}>
-    {options.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
-  </select></label>;
+  const id = useId();
+  return <div className="rt-label">
+    <label htmlFor={id}>{label}</label>
+    <select id={id} value={value} onChange={e => onChange(e.target.value)}>
+      {options.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
+    </select>
+  </div>;
 }
 
 function Trend({ points, format }: { points: Point[]; format: (value: number | null) => string }) {
@@ -179,6 +183,8 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [setupOpen, setSetupOpen] = useState(true);
+  const resultRegion = useRef<HTMLDivElement>(null);
+  const setupForm = useRef<HTMLFormElement>(null);
   const dataset = catalog.find(item => item.key === draft.dataset);
 
   useEffect(() => {
@@ -232,6 +238,9 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
         } else {
           const points = (result.data ?? []) as Point[];
           setReport({ config: request, points: points.slice(0, 500), capped: points.length > 500 });
+        }
+        if (setupForm.current?.contains(document.activeElement) || document.activeElement === document.body) {
+          requestAnimationFrame(() => resultRegion.current?.focus());
         }
         setSetupOpen(false);
       } catch {
@@ -322,16 +331,16 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
     </section>
 
     <div className="analytics-layout" data-setup-open={setupOpen}>
-      <div className="analytics-results">
+      <div ref={resultRegion} className="analytics-results" tabIndex={-1} role="region" aria-label="Hasil dan simpan analisis">
         {!report && !loading && !error && <p className="rt-card rt-empty">Pilih sumber data, lalu jalankan analisis.</p>}
     {loading && <p role="status">Memuat hasil analisis…</p>}
     {error && <p className="analytics-error" role="alert">{error}</p>}
     {report && <Results report={report} catalog={catalog} />}
-    {currentReport && <section className="analytics-panel analytics-save" aria-label="Simpan analisis">
+    {currentReport && <form className="analytics-panel analytics-save" aria-label="Simpan analisis" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label>Nama analisis<input value={name} maxLength={100} onChange={e => { setName(e.target.value); setNotice(''); }} /></label>
-      <Button type="button" disabled={!name.trim() || busy} onClick={() => void save()}>{savedId ? 'Perbarui analisis' : 'Simpan analisis'}</Button>
+      <Button type="submit" disabled={!name.trim() || busy} loading={busy}>{savedId ? 'Perbarui analisis' : 'Simpan analisis'}</Button>
       {notice && <p role="status">{notice}</p>}
-    </section>}
+    </form>}
 
       </div>
       <div className="analytics-setup-panel">
@@ -339,7 +348,7 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
       onClick={() => setSetupOpen(open => !open)}>
       {setupOpen ? 'Tutup pengaturan analisis' : 'Atur analisis'}
     </Button>
-    <form id="analytics-setup" className="analytics-panel" onSubmit={submit} hidden={!setupOpen}>
+    <form ref={setupForm} id="analytics-setup" className="analytics-panel" onSubmit={submit} hidden={!setupOpen}>
       <div className="analytics-fields">
         <Select label="Sumber data" value={draft.dataset} options={[{ key: '', label: catalogLoading ? 'Memuat sumber…' : 'Pilih sumber data' }, ...catalog]}
           onChange={key => setDraft({ ...initial, dataset: key })} />
