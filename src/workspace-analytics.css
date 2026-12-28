@@ -20,3 +20,7 @@
 @media (max-width: 480px) {
   .analytics-save { grid-template-columns: minmax(0, 1fr); }
 }
+.analytics-pivot caption { padding: 0 0 .5rem; text-align: left; }
+.analytics-pivot :is(th, td) { min-width: 6rem; }
+.analytics-pivot :is(th, td):not(:first-child) { text-align: right; }
+.analytics-pivot th:first-child { position: sticky; left: 0; max-width: min(10rem, 38vw); white-space: normal; overflow-wrap: anywhere; }
