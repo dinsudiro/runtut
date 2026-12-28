@@ -8,7 +8,7 @@ export const analyticsWorkspaceId = '4731e646-f571-4b2b-a8be-744ebd93cb25';
 type Option = { key: string; label: string };
 type Measure = Option & { money: boolean };
 type Dataset = Option & { dated: boolean; dimensions: Option[]; measures: Measure[] };
-type Chart = 'table' | 'bar' | 'line';
+type Chart = 'table' | 'pivot' | 'bar' | 'line';
 type Config = {
   dataset: string; dimension: string; breakdown: string; measure: string;
   operation: string; from: string; to: string; filter: string; chart: Chart;
@@ -26,7 +26,7 @@ const operations: Option[] = [
   { key: 'count', label: 'Jumlah data terisi' },
 ];
 const charts: Option[] = [
-  { key: 'table', label: 'Tabel' }, { key: 'bar', label: 'Grafik batang' }, { key: 'line', label: 'Grafik garis' },
+  { key: 'table', label: 'Tabel' }, { key: 'pivot', label: 'Tabel pivot' }, { key: 'bar', label: 'Grafik batang' }, { key: 'line', label: 'Grafik garis' },
 ];
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
@@ -62,17 +62,46 @@ function Trend({ points, format }: { points: Point[]; format: (value: number | n
   </svg></div>;
 }
 
+function Pivot({ points, rowLabel, columnLabel, format }: {
+  points: Point[]; rowLabel: string; columnLabel: string; format: (value: number | null) => string;
+}) {
+  const columns = new Set<string>();
+  const rows = new Map<string, Map<string, number | null>>();
+  for (const point of points) {
+    if (point.series === null) continue;
+    columns.add(point.series);
+    const cells = rows.get(point.label) ?? new Map<string, number | null>();
+    cells.set(point.series, point.value);
+    rows.set(point.label, cells);
+  }
+  const headings = [...columns].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+  return <div className="analytics-scroll" tabIndex={0} role="region" aria-label="Tabel pivot">
+    <table className="analytics-pivot">
+      <caption>Baris: {rowLabel} · Kolom: {columnLabel}</caption>
+      <thead><tr><th scope="col">{rowLabel}</th>{headings.map(heading => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
+      <tbody>{[...rows].map(([label, cells]) => <tr key={label}>
+        <th scope="row">{label}</th>
+        {headings.map(heading => <td key={heading}>{format(cells.get(heading) ?? null)}</td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
+
 function Results({ report, catalog }: { report: Report; catalog: Dataset[] }) {
   const { config, points } = report;
   const dataset = catalog.find(item => item.key === config.dataset);
   const measure = dataset?.measures.find(item => item.key === config.measure);
   const format = (value: number | null) => value == null ? '—' :
     (measure?.money && config.operation !== 'count' ? money : number).format(value);
+  const rowLabel = dataset?.dimensions.find(d => d.key === config.dimension)?.label ?? 'Kelompok';
+  const columnLabel = dataset?.dimensions.find(d => d.key === config.breakdown)?.label ?? 'Rincian';
   const max = Math.max(1, ...points.map(p => Math.abs(p.value ?? 0)));
   return <section className="analytics-panel" aria-label="Hasil analisis">
     <h2>{dataset?.label} · {measure?.label}</h2>
-    {report.capped && <p role="status">Menampilkan 500 kelompok pertama. Persempit filter untuk melihat kelompok lain.</p>}
-    {points.length === 0 ? <p>Belum ada data untuk pilihan ini.</p> : <>
+    {report.capped && config.chart !== 'pivot' && <p role="status">Menampilkan 500 kelompok pertama. Persempit filter untuk melihat kelompok lain.</p>}
+    {points.length === 0 ? <p>Belum ada data untuk pilihan ini.</p> : config.chart === 'pivot' ?
+      (report.capped ? <p role="status">Pivot melebihi 500 kombinasi baris dan kolom. Persempit periode atau filter kelompok.</p>
+        : <Pivot points={points} rowLabel={rowLabel} columnLabel={columnLabel} format={format} />) : <>
       {config.chart === 'line' && <Trend points={points} format={format} />}
       <div className="analytics-scroll">
         <table>
@@ -224,6 +253,10 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
       setError('Tanggal akhir harus sama dengan atau setelah tanggal awal.');
       return;
     }
+    if (draft.chart === 'pivot' && (!draft.dimension || !draft.breakdown)) {
+      setError('Pilih dimensi baris dan kolom untuk membuat pivot.');
+      return;
+    }
     if (dataset) run(draft);
   };
 
@@ -246,17 +279,20 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
         <Select label="Sumber data" value={draft.dataset} options={[{ key: '', label: catalogLoading ? 'Memuat sumber…' : 'Pilih sumber data' }, ...catalog]}
           onChange={key => setDraft({ ...initial, dataset: key })} />
         {dataset && <>
-          <Select label="Kelompokkan menurut" value={draft.dimension} options={[{ key: '', label: 'Semua data' }, ...dataset.dimensions]}
+          <Select label="Tampilan" value={draft.chart} options={charts.filter(option =>
+            (option.key !== 'line' || (draft.dimension === 'month' && !draft.breakdown))
+            && (option.key !== 'pivot' || dataset.dimensions.length >= 2))}
+            onChange={chart => change({ chart: chart as Chart })} />
+          <Select label={draft.chart === 'pivot' ? 'Baris' : 'Kelompokkan menurut'} value={draft.dimension}
+            options={[{ key: '', label: draft.chart === 'pivot' ? 'Pilih dimensi baris' : 'Semua data' }, ...dataset.dimensions]}
             onChange={key => change({ dimension: key, filter: '', breakdown: draft.breakdown === key || !key ? '' : draft.breakdown, chart: draft.chart === 'line' && key !== 'month' ? 'table' : draft.chart })} />
-          {draft.dimension && <Select label="Rincian tambahan" value={draft.breakdown}
-            options={[{ key: '', label: 'Tanpa rincian' }, ...dataset.dimensions.filter(option => option.key !== draft.dimension)]}
+          {(draft.dimension || draft.chart === 'pivot') && <Select label={draft.chart === 'pivot' ? 'Kolom' : 'Rincian tambahan'} value={draft.breakdown}
+            options={[{ key: '', label: draft.chart === 'pivot' ? 'Pilih dimensi kolom' : 'Tanpa rincian' }, ...dataset.dimensions.filter(option => option.key !== draft.dimension)]}
             onChange={key => change({ breakdown: key, chart: key && draft.chart === 'line' ? 'table' : draft.chart })} />}
           <Select label="Ukuran" value={draft.measure} options={dataset.measures}
             onChange={key => change({ measure: key, operation: key === 'count' ? 'count' : 'sum' })} />
           {draft.measure !== 'count' && <Select label="Perhitungan" value={draft.operation} options={operations}
             onChange={operation => change({ operation })} />}
-          <Select label="Tampilan" value={draft.chart} options={charts.filter(option => option.key !== 'line' || (draft.dimension === 'month' && !draft.breakdown))}
-            onChange={chart => change({ chart: chart as Chart })} />
           {dataset.dated && <>
             <label>Dari tanggal<input type="date" value={draft.from} onChange={e => change({ from: e.target.value })} /></label>
             <label>Sampai tanggal<input type="date" value={draft.to} onChange={e => change({ to: e.target.value })} /></label>
