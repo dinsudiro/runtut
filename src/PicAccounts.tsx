@@ -74,7 +74,7 @@ function ClaimDetails({ row }: { row: Claim }) {
     ['Tanggal masuk', row.admitted_on ? approvalDate.format(new Date(row.admitted_on + 'T00:00:00Z')) : null],
     ['Tagihan tercatat', row.revenue == null ? null : approvalAmount.format(row.revenue)],
   ];
-  return <dl className="grid grid-cols-2 gap-3 text-sm">
+  return <dl className="rt-dl approval-data">
     {fields.map(([label, value]) => <div key={label} className="min-w-0">
       <dt className="text-muted">{label}</dt>
       <dd className="break-words font-medium">{value ?? '—'}</dd>
@@ -128,7 +128,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
     finally { setBusy(false); }
   }
   function reviewControls(id: string, name: string, kind: 'pic' | 'ucc') {
-    if (decision?.id === id && decision.kind === kind) return <div className="space-y-2 text-sm">
+    if (decision?.id === id && decision.kind === kind) return <div className="rounded-lg bg-subtle p-3 space-y-2 text-sm">
       <p>{decision.approve ? 'Setujui' : 'Tolak'} pengajuan untuk {name}?</p>
       <Button variant={decision?.approve ? 'primary' : 'destructive'} type="button" loading={busy} disabled={busy} onClick={review}>Konfirmasi</Button>{' '}
       <Button variant="ghost" type="button" disabled={busy} onClick={() => setDecision(null)}>Batal</Button>
@@ -147,13 +147,13 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
     </p>;
   }
   return <section className="space-y-4" aria-label="Approval">
-    {message && <p role="status">{message}</p>}
+    {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
       {!rows && <Button variant="secondary" type="button" onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</Button>}
     </div>}
     {!rows && !error && <LoadingRows label="Memuat pengajuan…" />}
     {rows && <div className="runtut-review-grid">
-      <section className="runtut-detail-panel space-y-3" aria-label="Klaim PIC Kunjungan">
+      <section className="rt-card space-y-3" aria-label="Klaim PIC Kunjungan">
       <h3 className="font-semibold">Klaim PIC Kunjungan <span className="runtut-review-count">{rows.length}</span></h3>
       {rows.length === 0 ? <p className="text-sm">Belum ada klaim untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border border-line divide-line">
         {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
@@ -167,7 +167,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
         </li>)}
       </ul>}
       </section>
-      <section className="runtut-detail-panel space-y-3" aria-label="Pengajuan Teman UCC">
+      <section className="rt-card space-y-3" aria-label="Pengajuan Teman UCC">
       <h3 className="font-semibold">Pengajuan Teman UCC <span className="runtut-review-count">{uccRows.length}</span></h3>
       {uccRows.length === 0 ? <p className="text-sm">Belum ada pengajuan untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border border-line divide-line">
         {uccRows.map((row) => <li key={row.id} className="space-y-2 p-3">

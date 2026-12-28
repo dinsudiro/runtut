@@ -197,12 +197,16 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
     ['discharged', 'Tanggal keluar', 'date', visit.discharged_on],
   ];
   return <form onSubmit={save} className="space-y-3">
-    {canManage && fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
+    {canManage && <fieldset className="rt-card grid gap-3 sm:grid-cols-2">
+      <legend className="px-1 font-semibold">Kunjungan dan penjamin</legend>
+      {fields.map(([name, label, type, value]) => <label key={name} className="block text-sm">
       {label}
       <input name={name ?? undefined} type={type ?? undefined} maxLength={120} defaultValue={value ?? ''}
         onChange={name === 'payer' ? (event) => setPayerName(event.target.value) : undefined}
         disabled={pending} className="rt-input mt-1 block w-full" />
-    </label>)}
+    </label>)}</fieldset>}
+    <fieldset className="rt-card space-y-3">
+      <legend className="px-1 font-semibold">Atribusi</legend>
     {canManage && <PicAccountSelect client={client} workspace={workspace} label="PIC Kunjungan"
       value={pic} legacyName={visit.pic_user_id ? null : visit.pic_override} emptyLabel="Ikuti PIC otomatis"
       disabled={pending} onChange={setPic} />}
@@ -226,8 +230,9 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
       <p>Sample Rujukan</p>
       <p className="font-semibold">{sampleMatchLabel(sample.data)}</p>
     </div>}
-    <fieldset className="space-y-2 rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-semibold">Tindakan</legend>
+    </fieldset>
+    <fieldset className="rt-card space-y-2">
+      <legend className="px-1 font-semibold">Tindakan</legend>
       {procedureStatus === 'loading' && <p role="status" className="text-sm">Memuat referensi tindakan…</p>}
       {procedureStatus === 'error' && <div role="alert" className="text-sm">
         <p>Referensi tindakan gagal dimuat.</p>
@@ -255,10 +260,10 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
         onClick={() => setSelected([...selected, ''])}>Tambah tindakan</Button>
     </fieldset>
     {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>Batal</Button>
+    <div className="rt-actions visit-edit-actions">
       {conflict ? <Button type="button" variant="ghost" onClick={onConflict}>Muat versi terbaru</Button>
         : <Button type="submit" variant="primary" loading={pending} disabled={pending || (ucc === 'yes' && !affiliate)}>{pending ? 'Menyimpan…' : 'Simpan'}</Button>}
+      <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>Batal</Button>
     </div>
   </form>;
 }
@@ -294,17 +299,23 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
     element?.showModal();
     return () => element?.close();
   }, [inline]);
-  const fields = data ? [
-    ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
-    ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
-    ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
-    ['Teman UCC', data.ucc_referred === true ? data.ucc_affiliate_name : data.ucc_referred === false ? 'Bukan' : 'Belum ditentukan'],
-    ['PIC Kunjungan', data.pic_assignment?.name ?? data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
-    ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
-    ['Touch Point Pertama', data.touchpoint ? touchpointLabel(data.touchpoint) : 'Belum ditentukan'],
-    ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
-    ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
-      ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
+  const groups = data ? [
+    { title: 'Kunjungan', fields: [
+      ['No. RM', data.mrn], ['Registrasi', data.registration], ['Unit', data.unit], ['Dokter', data.doctor_name],
+      ['Tanggal masuk', formatDate(data.admitted_on)], ['Tanggal keluar', formatDate(data.discharged_on)],
+    ] },
+    { title: 'Penjamin dan pendapatan', fields: [
+      ['Penjamin', data.payer_name], ['Tipe Penjamin', data.payer_type ?? 'Belum terpetakan'],
+      ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
+    ] },
+    { title: 'Atribusi', fields: [
+      ['Teman UCC', data.ucc_referred === true ? data.ucc_affiliate_name : data.ucc_referred === false ? 'Bukan' : 'Belum ditentukan'],
+      ['PIC Kunjungan', data.pic_assignment?.name ?? data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
+      ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
+      ['Touch Point Pertama', data.touchpoint ? touchpointLabel(data.touchpoint) : 'Belum ditentukan'],
+      ...(data.sample_referral_match && data.sample_referral_match.status !== 'ineligible'
+        ? [['Sample Rujukan', sampleMatchLabel(data.sample_referral_match)]] : []),
+    ] },
   ] : [];
   const content = <>
       <div className="mb-4 flex items-start justify-between gap-4">
@@ -313,20 +324,21 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
       </div>
       {pending && <LoadingRows label="Memuat detail…" />}
       {error && <LoadError message="Detail kunjungan gagal dimuat." retry={retry} />}
-      {saved && !showEditor && <p role="status" className="mb-3 text-sm">Perubahan disimpan.</p>}
-      {data && !showEditor && <dl className="grid grid-cols-2 gap-4 text-sm">
-        {fields.map(([label, value]) => <div key={label}>
-          <dt className="text-muted">{label}</dt><dd className="break-words font-medium">{value ?? '—'}</dd>
-        </div>)}
-        {data.procedures?.length ? <div className="col-span-2">
-          <dt className="text-muted">Tindakan dan Kategori Perawatan</dt>
-          <dd className="break-words font-medium">
-            <ul className="space-y-1">
-              {data.procedures.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
-            </ul>
-          </dd>
-        </div> : null}
-      </dl>}
+      {saved && !showEditor && <p role="status" className="rt-notice" data-tone="success">Perubahan disimpan.</p>}
+      {data && !showEditor && <div className="space-y-4">
+        {groups.map(group => <section className="rt-card space-y-2" key={group.title}>
+          <h3 className="font-semibold">{group.title}</h3>
+          <dl className="rt-dl">{group.fields.map(([label, value]) => <div key={label}>
+            <dt>{label}</dt><dd>{value ?? '—'}</dd>
+          </div>)}</dl>
+        </section>)}
+        {data.procedures?.length ? <section className="rt-card space-y-2">
+          <h3 className="font-semibold">Tindakan dan Kategori Perawatan</h3>
+          <ul className="space-y-1">
+            {data.procedures.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
+          </ul>
+        </section> : null}
+      </div>}
       {data && (canEdit || data.can_edit_attribution) && !pending && (showEditor
         ? <EditVisit client={client} workspace={workspace} visit={data} canManage={canEdit} onCancel={() => setEditing(false)}
             onSaved={(visit) => { setSaved(visit); setEditing(false); onChange(); }}
@@ -375,26 +387,37 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
     <section aria-label="Daftar kunjungan" className="min-w-0 space-y-4">
     {pending && <LoadingRows label="Memuat kunjungan…" />}
     {error && <LoadError message="Daftar kunjungan gagal dimuat." retry={retry} />}
-    {data?.rows.length === 0 && <p>Tidak ada kunjungan yang cocok.</p>}
-    {Boolean(data?.rows.length) && <ul className="divide-y divide-line rounded-xl border border-line">
-      {data?.rows.map((visit) => <li key={visit.id} className="grid gap-2 px-4 py-3 sm:grid-cols-3 sm:items-center">
-        <button className="min-h-10 text-left font-semibold text-link underline underline-offset-4"
-          onClick={(event) => { trigger.current = event.currentTarget; select(visit.id); }}>
-          {visit.patient_name}
-          {visit.registration && <span className="block text-xs font-normal text-muted">{visit.registration}</span>}
-        </button>
-        <div className="break-words text-sm">
-          <p>{visit.unit ?? '—'}</p>
-          {visit.payer_name && <p className="text-muted">{visit.payer_name} · {visit.payer_type ?? 'Belum terpetakan'}</p>}
-        </div>
-        <span className="text-sm text-muted">Keluar {formatDate(visit.discharged_on)}</span>
-      </li>)}
-    </ul>}
+    {data?.rows.length === 0 && <p className="rt-empty">Tidak ada kunjungan yang cocok.</p>}
+    {!!data?.rows.length && <div className="rt-table-wrap visit-table-wrap">
+      <table className="rt-table visit-table" aria-label="Daftar pasien">
+        <thead><tr><th scope="col">Pasien</th><th scope="col">{inline && selected ? 'Unit dan penjamin' : 'Unit'}</th>
+          {!(inline && selected) && <th scope="col">Penjamin</th>}
+          <th scope="col">Tanggal keluar</th></tr></thead>
+        <tbody>{data.rows.map(visit => <tr key={visit.id} data-selected={selected === visit.id ? true : undefined}>
+          <th scope="row">
+            <button type="button" className="min-h-10 text-left font-semibold text-link underline underline-offset-4"
+              aria-current={selected === visit.id ? 'true' : undefined}
+              onClick={event => { trigger.current = event.currentTarget; select(visit.id); }}>
+              {visit.patient_name}{visit.registration && <small>{visit.registration}</small>}
+            </button>
+          </th>
+          <td><span className="visit-card-label">Unit</span>{visit.unit ?? '—'}
+            {inline && selected && <small>{visit.payer_name ?? '—'} · {visit.payer_type ?? 'Belum terpetakan'}</small>}
+          </td>
+          {!(inline && selected) && <td><span className="visit-card-label">Penjamin</span>
+            <div>{visit.payer_name ?? '—'}<small>{visit.payer_type ?? 'Belum terpetakan'}</small></div>
+          </td>}
+          <td><span className="visit-card-label">Tanggal keluar</span>{formatDate(visit.discharged_on)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
     <nav aria-label="Paginasi kunjungan" className="rt-pager">
+      <span>Halaman {pageNumber}</span>
+      <div className="rt-actions">
       <Button variant="secondary" type="button" disabled={pageNumber === 1} onClick={previous}>Sebelumnya</Button>
-      <span className="text-sm">Halaman {pageNumber}</span>
       <Button variant="secondary" type="button" disabled={!data?.more || !data.next_cursor}
         onClick={() => { if (data?.next_cursor) next(data.next_cursor); }}>Berikutnya</Button>
+      </div>
     </nav>
     </section>
     {selected && <VisitDetail key={selected} client={client} workspace={workspace} id={selected} canEdit={canEdit} inline={inline} onChange={() => { retry(); onVisitChange(); }}
@@ -434,7 +457,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
           value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })} />
       </label>
       <details className="rounded-lg border border-line p-3" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
-        <summary className="cursor-pointer text-sm font-medium">Filter kunjungan{activeFilters ? ' · aktif' : ''}</summary>
+        <summary className="visit-filter-toggle">Filter kunjungan{activeFilters ? ' · aktif' : ''}</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {fields.map(({ name, label, type }) => <label key={name} className="block min-w-0 text-sm">
             {label}
