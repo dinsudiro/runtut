@@ -95,8 +95,8 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
     : <LoadingRows label="Memuat pengaturan akses…" />;
 
   return <div className="space-y-4">
-    <p className="text-sm text-muted">Izin fitur menambah batas pada hak akses workspace, cakupan unit koordinator, dan penugasan PIC. Impor SIMRS, Setup Referensi, dan pengelolaan RBAC mengikuti akses admin workspace yang berlaku.</p>
-    <section className="space-y-3 rounded-xl border border-line p-4">
+    <p className="rt-notice">Izin fitur menambah batas pada hak akses workspace, cakupan unit koordinator, dan penugasan PIC. Impor SIMRS, Setup Referensi, dan pengelolaan RBAC mengikuti akses admin workspace yang berlaku.</p>
+    <section className="rt-card space-y-3">
       <h2 className="font-semibold">Tambah anggota</h2>
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={e => void addMember(e)}>
         <label className="rt-label">Nama anggota
@@ -121,7 +121,7 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
       </div>}
     </section>
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      <form className="space-y-3 rounded-xl border border-line p-4" onSubmit={e => void save(e, 'role')}>
+      <form className="rt-card space-y-3" onSubmit={e => void save(e, 'role')}>
         <h2 className="font-semibold">Jenis akun</h2>
         <label className="rt-label">Anggota workspace
           <select className="rt-input" value={account} disabled={busy} onChange={e => {
@@ -140,7 +140,7 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
         </label>
         <Button type="submit" disabled={busy || !account}>Simpan jenis akun</Button>
       </form>
-      <form className="space-y-3 rounded-xl border border-line p-4" onSubmit={e => void save(e, 'rules')}>
+      <form className="rt-card space-y-3" onSubmit={e => void save(e, 'rules')}>
         <h2 className="font-semibold">Izin fitur per role</h2>
         <label className="rt-label">Role
           <select className="rt-input" value={role} disabled={busy} onChange={e => { setRole(e.target.value as Role); setEdit({}); }}>

@@ -1,3 +1,5 @@
+import ReferenceTable from './components/ReferenceTable';
+import { useReferenceEditor } from './components/useReferenceEditor';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -131,6 +133,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
   const [name, setName] = useState('');
   const [pic, setPic] = useState('');
   const [picChanged, setPicChanged] = useState(false);
+  const editor = useReferenceEditor();
   const [editing, setEditing] = useState<Affiliate | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
@@ -141,7 +144,6 @@ export default function TemanUcc({ client, workspace }: Scope) {
   const [error, setError] = useState('');
   const result = useAffiliateSearch({ client, workspace }, search, page, refresh, true);
 
-  useEffect(() => { if (editing) nameInput.current?.focus(); }, [editing]);
 
   function reset() {
     setEditing(null); setName(''); setPic(''); setPicChanged(false);
@@ -161,14 +163,20 @@ export default function TemanUcc({ client, workspace }: Scope) {
         return;
       }
       setStatus(editing ? 'Perubahan Teman UCC disimpan.' : 'Teman UCC terdaftar.');
-      reset(); setSearch(''); setPage(0); setRefresh((value) => value + 1);
+      reset(); editor.close(); setSearch(''); setPage(0); setRefresh((value) => value + 1);
     } catch {
       setError('Teman UCC gagal disimpan. Coba lagi.');
     } finally { setBusy(false); }
   }
 
   return <section className="space-y-4" aria-label="Teman UCC">
-    <form className="space-y-2 rounded-lg border border-line p-3" onSubmit={save}>
+    <label className="rt-label">Cari Teman UCC
+      <input type="search" className="rt-input mt-1 block w-full" value={search} maxLength={200}
+        onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
+    </label>
+    <Button type="button" onClick={() => { reset(); setStatus(''); setError(''); editor.show(); }}>Tambah Teman UCC</Button>
+    {status && <p role="status" className="rt-notice" data-tone="success">{status}</p>}
+    {editor.open && <form ref={editor.formRef} className="space-y-2 rounded-lg border border-line p-3" onSubmit={save}>
       <label className="rt-label">Nama affiliator Ummi Care Club
         <input ref={nameInput} className="rt-input mt-1 block w-full" value={name} maxLength={200}
           required disabled={busy} onChange={(event) => setName(event.target.value)} />
@@ -180,30 +188,21 @@ export default function TemanUcc({ client, workspace }: Scope) {
         <Button variant="primary" type="submit" loading={busy} disabled={busy || !name.trim()}>
           {busy ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Daftarkan Teman UCC'}
         </Button>
-        {editing && <Button type="button" variant="ghost" disabled={busy} onClick={() => { reset(); setError(''); }}>Batal</Button>}
+        <Button type="button" variant="ghost" disabled={busy} onClick={() => { reset(); setError(''); editor.close(); }}>Batal</Button>
       </div>
-      {status && <p role="status">{status}</p>}
       {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
-    </form>
-    <label className="rt-label">Cari Teman UCC
-      <input type="search" className="rt-input mt-1 block w-full" value={search} maxLength={200}
-        onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
-    </label>
+    </form>}
+
     {result.pending && <LoadingRows label="Memuat Teman UCC…" />}
     {result.error && <div role="alert"><p>Daftar gagal dimuat.</p>
       <Button variant="secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Coba lagi</Button></div>}
     {!result.pending && !result.error && result.rows.length === 0 && <p>Belum ada nama yang cocok.</p>}
-    {result.rows.length > 0 && <ul className="divide-y rounded border border-line divide-line">
-      {result.rows.slice(0, pageSize).map((item) => <li key={item.id} className="flex items-center justify-between gap-3 p-3">
-        <div className="min-w-0 break-words">
-          <p className="font-medium">{item.affiliate_name}</p>
-          <p className="text-sm text-muted">PIC: {item.pic_name ?? 'Belum ditetapkan'}</p>
-        </div>
-        <Button type="button" variant="secondary" disabled={busy} aria-label={'Ubah ' + item.affiliate_name}
-          onClick={() => { setEditing(item); setName(item.affiliate_name); setPic(item.pic_user_id ?? (item.pic_name ? 'legacy' : '')); setPicChanged(false); setStatus(''); setError(''); }}>Ubah</Button>
-      </li>)}
-    </ul>}
-    {(page > 0 || result.rows.length > pageSize) && <nav className="flex items-center gap-2" aria-label="Halaman Teman UCC">
+    {result.rows.length > 0 && <ReferenceTable columns={['PIC']} rows={result.rows.slice(0, pageSize).map(item => ({
+      id: item.id, name: item.affiliate_name, values: [item.pic_name ?? 'Belum ditetapkan'],
+      action: <Button type="button" variant="secondary" disabled={busy} aria-label={'Ubah ' + item.affiliate_name}
+        onClick={() => { setEditing(item); editor.show(); setName(item.affiliate_name); setPic(item.pic_user_id ?? (item.pic_name ? 'legacy' : '')); setPicChanged(false); setStatus(''); setError(''); }}>Ubah</Button>,
+    }))} />}
+    {(page > 0 || result.rows.length > pageSize) && <nav className="rt-pager" aria-label="Halaman Teman UCC">
       <Button variant="secondary" type="button" disabled={result.pending || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
       <span className="text-sm">Halaman {page + 1}</span>
       <Button variant="secondary" type="button" disabled={result.pending || result.rows.length <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</Button>

@@ -1,3 +1,4 @@
+import { CalendarClock, FileText } from 'lucide-react';
 import { Badge, type BadgeTone } from './components/affectui/badge-clean';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
@@ -50,8 +51,8 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
     return () => abort.abort();
   }, [client, workspace, search, page, attempt]);
 
-  return <div className={selected ? 'runtut-split' : undefined}>
-    <section className={'min-w-0 space-y-3' + (selected ? ' runtut-split-list' : '')} aria-label="Portofolio Penjamin">
+  return <div className={selected ? 'crm-split' : undefined}>
+    <section className={'min-w-0 space-y-3' + (selected ? ' crm-portfolio-inactive' : '')} aria-label="Portofolio Penjamin">
     <form className="flex flex-wrap gap-2" onSubmit={(event) => {
       event.preventDefault(); setPage(0); setSearch(query.trim()); setAttempt((value) => value + 1);
     }}>
@@ -63,16 +64,16 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
     {error && <Button variant="secondary" type="button" onClick={() => setAttempt((value) => value + 1)}>Gagal memuat. Coba lagi</Button>}
     {!rows && !error && <LoadingRows label="Memuat portofolio…" />}
     {rows?.length === 0 && <p className="text-sm">Belum ada penjamin yang cocok di portofolio ini.</p>}
-    {rows && rows.length > 0 && <ul className="divide-y rounded-lg border border-line divide-line">
+    {rows && rows.length > 0 && <ul className="crm-portfolio divide-y rounded-lg border border-line divide-line bg-surface">
       {rows.slice(0, pageSize).map((row) => <li key={row.payer_key}>
-        <button className="w-full space-y-1 break-words px-3 py-3 text-left hover:bg-subtle" aria-current={selected === row.payer_key ? 'true' : undefined} onClick={() => onSelect(row.payer_key)}>
-          <span className="block font-semibold text-link">{row.payer_name}</span>
-          <span className="block text-sm">{row.payer_type} · {row.pic_name ?? 'PIC belum ditetapkan'}</span>
-          {row.total_contribution != null && <span className="block text-sm font-medium">
+        <button className="crm-portfolio-row w-full break-words px-3 py-3 text-left hover:bg-subtle" aria-current={selected === row.payer_key ? 'true' : undefined} onClick={() => onSelect(row.payer_key)}>
+          <span className="crm-payer-name block font-semibold text-link">{row.payer_name}</span>
+          <span className="crm-payer-meta block text-sm">{row.payer_type} · {row.pic_name ?? 'PIC belum ditetapkan'}</span>
+          {row.total_contribution != null && <span className="crm-contribution block text-sm font-medium">
             Total kontribusi {currency.format(row.total_contribution)}
           </span>}
-          {row.due_on && <span className="block text-sm">Follow-up {displayDate(row.due_on)} · {row.follow_up}</span>}
-          {row.ends_on && <span className="block text-sm">Kontrak hingga {displayDate(row.ends_on)}</span>}
+          {row.due_on && <span className="crm-payer-note"><CalendarClock size={16} aria-hidden="true" />Follow-up {displayDate(row.due_on)} · {row.follow_up}</span>}
+          {row.ends_on && <span className="crm-payer-note"><FileText size={16} aria-hidden="true" />Kontrak hingga {displayDate(row.ends_on)}</span>}
         </button>
       </li>)}
     </ul>}
@@ -82,7 +83,7 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
     </nav>}
     </section>
     {selected && <div className="runtut-detail-panel">
-      <Button type="button" variant="ghost" className="mb-3" onClick={() => onSelect(null)}>Kembali ke portofolio</Button>
+      <Button type="button" variant="ghost" className="crm-back mb-3" onClick={() => onSelect(null)}>Kembali ke portofolio</Button>
       <PayerProfile key={selected} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} />
     </div>}
   </div>;
@@ -91,6 +92,7 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
 function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
   payer: string; tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void;
 }) {
+  const [editor, setEditor] = useState<'activity' | 'contract' | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
@@ -116,6 +118,7 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
       const response = await client.rpc('hospitalops_payer_crm', { w: workspace, action, payer, input });
       if (response.error) throw response.error;
       if (action !== 'profile') form?.reset();
+      if (action === 'activity' || action === 'contract') setEditor(null);
       setMessage(action === 'complete' ? 'Follow-up selesai.' : 'Perubahan disimpan.');
       setRefresh((value) => value + 1);
     } catch { setError('Perubahan gagal disimpan. Periksa isian dan akses, lalu coba lagi.'); }
@@ -147,7 +150,11 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
         <span className="block text-muted">Seluruh periode</span>
       </p>}
     </header>
-    {message && <p role="status">{message}</p>}
+    <nav className="runtut-tabs" aria-label="Profil penjamin">
+      {payerProfileTabs.map(value => <button type="button" key={value} aria-current={tab === value ? 'page' : undefined}
+        onClick={() => { setEditor(null); onTabChange(value); }}>{value}</button>)}
+    </nav>
+    {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
     {tab === 'Profil Mitra' && <form className="space-y-3" onSubmit={(event) => submit(event, 'profile')}>
       <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -160,7 +167,8 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
       <Button variant="primary" type="submit" loading={busy} disabled={busy}>Simpan kontak</Button>
     </form>}
     {tab === 'Jejak Relasi' && <div className="space-y-4">
-      <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'activity')}>
+      {editor !== 'activity' && <Button type="button" onClick={() => setEditor('activity')}>Catat interaksi</Button>}
+      {editor === 'activity' && <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'activity')}>
         <label className="rt-label">Jenis interaksi<select className={field} name="kind">
           {['Telepon', 'WhatsApp', 'Kunjungan', 'Rapat', 'Email'].map((kind) => <option key={kind}>{kind}</option>)}
         </select></label>
@@ -169,16 +177,17 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
         <label className="rt-label">Tindak lanjut<input className={field} name="follow_up" maxLength={500} /></label>
         <label className="rt-label">Jatuh tempo<input className={field} type="date" name="due_on" /></label>
         <Button variant="primary" type="submit" loading={busy} disabled={busy}>Catat interaksi</Button>
-      </form>
+      <Button variant="ghost" type="button" disabled={busy} onClick={() => setEditor(null)}>Batal</Button>
+      </form>}
       {profile.activity.length === 0 && <p className="text-sm">Belum ada interaksi.</p>}
-      <ul className="space-y-2">{profile.activity.map((item) => <li key={item.id} className="rounded-lg border p-3 text-sm border-line">
+      <ol className="crm-timeline space-y-2">{profile.activity.map((item) => <li key={item.id} className="rounded-lg border p-3 text-sm border-line">
         <p className="font-semibold">{item.kind} · {displayDate(item.occurred_on)}</p>
         {item.actor_name && <p className="text-muted">{item.actor_name}</p>}
         <p className="whitespace-pre-wrap break-words">{item.summary}</p>
-      </li>)}</ul>
+      </li>)}</ol>
     </div>}
     {tab === 'Agenda Follow-up' && <div className="space-y-3">
-      <Button variant="secondary" type="button" onClick={() => onTabChange('Jejak Relasi')}>Catat interaksi dan follow-up</Button>
+      <Button variant="secondary" type="button" onClick={() => { setEditor('activity'); onTabChange('Jejak Relasi'); }}>Catat interaksi dan follow-up</Button>
       {profile.followups.length === 0 && <p className="text-sm">Belum ada tindak lanjut.</p>}
       <ul className="space-y-2">{profile.followups.map((item) => <li key={item.id} className="space-y-2 rounded-lg border p-3 text-sm border-line">
         <p className="break-words font-semibold">{item.follow_up}</p>
@@ -190,7 +199,8 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
       </li>)}</ul>
     </div>}
     {tab === 'Kontrak' && <div className="space-y-4">
-      <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'contract')}>
+      {editor !== 'contract' && <Button type="button" onClick={() => setEditor('contract')}>Catat dokumen</Button>}
+      {editor === 'contract' && <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'contract')}>
         <label className="rt-label">Jenis dokumen<select className={field} name="kind">
           {['PKS', 'MoU', 'Perpanjangan', 'Adendum'].map((kind) => <option key={kind}>{kind}</option>)}
         </select></label>
@@ -199,7 +209,8 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
         <label className="rt-label">Berlaku sampai<input className={field} type="date" name="ends_on" required /></label>
         <label className="rt-label">Catatan<textarea className={field} name="notes" maxLength={2000} /></label>
         <Button variant="primary" type="submit" loading={busy} disabled={busy}>Catat dokumen</Button>
-      </form>
+      <Button variant="ghost" type="button" disabled={busy} onClick={() => setEditor(null)}>Batal</Button>
+      </form>}
       {profile.contracts.length === 0 && <p className="text-sm">Belum ada riwayat kontrak.</p>}
       <ul className="space-y-2">{profile.contracts.map((item) => <li key={item.id} className="space-y-1 rounded-lg border p-3 text-sm border-line">
         <p className="break-words font-semibold">{item.kind} · {item.number}</p>
