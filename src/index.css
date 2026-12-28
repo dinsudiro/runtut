@@ -186,10 +186,15 @@ body:has(dialog[open]) { overflow:hidden; }
   .runtut-split > .runtut-detail-panel { position:sticky; top:84px; max-height:calc(100dvh - 108px); overflow:auto; }
   .runtut-split-list { display:block; }
 }
-/* Existing desktop detail markup switches at 1100px until the shell phase. */
-@media (min-width:1100px) and (max-width:1279px) {
-  .runtut-split { grid-template-columns:minmax(0,1fr) minmax(0,1.03fr); }
-  .runtut-split-list { display:block; }
-}
 .runtut-menu-group { min-width:0; }
 .runtut-menu-group .ui-icbc__icon { --icon:18px; flex:none; }
+
+.runtut-shell:has(> .runtut-bottom-nav) .runtut-content { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
+.runtut-menu-label > svg { flex:none; }
+.runtut-drawer-heading > button { min-width:44px; min-height:44px; }
+@media (min-width:880px) {
+  .runtut-shell:has(> .runtut-bottom-nav) .runtut-content { padding-bottom:24px; }
+}
+@media (pointer:coarse) {
+  .runtut-login input { font-size:16px; min-height:44px; }
+}
