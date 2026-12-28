@@ -1,3 +1,5 @@
+import { DashboardSquare01Icon, Hospital01Icon, TaskDone01Icon, HandshakeIcon, Settings01Icon } from '@hugeicons/core-free-icons';
+import { IconButton, IconGlyph } from './components/affectui/icon-button-clean';
 import PayerCrm, { payerProfileTabs, type PayerProfileTab } from './PayerCrm';
 import WorkspacePlan, { workspaceTargetKinds } from './WorkspacePlan';
 import WorkspaceRbac, { type WorkspaceAccess } from './WorkspaceRbac';
@@ -569,7 +571,10 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
     ],
   };
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
-  const shortLabels = { plan:'MW', visits:'KJ', claims:'AP', crm:'CRM', reference:'SR' };
+  const menuIcons = {
+    plan: DashboardSquare01Icon, visits: Hospital01Icon, claims: TaskDone01Icon,
+    crm: HandshakeIcon, reference: Settings01Icon,
+  };
   const navigation = (compact = false) => <>
       {!compact && <label className="runtut-workspace-picker">
         Workspace
@@ -578,16 +583,20 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
         </select>
       </label>}
       <nav className="runtut-menu" aria-label="Navigasi utama">
-        {visiblePages.map(([key,label]) => (
-          <div key={key} className="runtut-menu-group">
-            <button type="button" aria-current={active === key ? (children[key].length ? 'true' : 'page') : undefined}
-              aria-expanded={!compact && children[key].length ? active === key : undefined} title={compact ? label : undefined} aria-label={compact ? label : undefined}
-              onClick={() => {
-                if (!children[key].length) menuDialog.current?.close();
-                setApprovalVisit(null);
-                setPage(key);
-                if (compact) setRail(false);
-              }}>{compact ? shortLabels[key] : label}</button>
+        {visiblePages.map(([key,label]) => {
+          const current = active === key ? (children[key].length ? 'true' : 'page') : undefined;
+          const navigate = () => {
+            if (!children[key].length) menuDialog.current?.close();
+            setApprovalVisit(null);
+            setPage(key);
+            if (compact) setRail(false);
+          };
+          return <div key={key} className="runtut-menu-group">
+            {compact ? <IconButton icon={menuIcons[key]} label={label} aria-current={current} onClick={navigate} />
+              : <button className="runtut-menu-label" type="button" aria-current={current}
+                aria-expanded={children[key].length ? active === key : undefined} onClick={navigate}>
+                <IconGlyph icon={menuIcons[key]} />{label}
+              </button>}
             {!compact && active === key && !!children[key].length && <ul className="runtut-submenu">
               {children[key].map(item => <li key={item.id}>
                 <button type="button" aria-current={item.selected ? 'page' : undefined}
@@ -596,8 +605,8 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
                 </button>
               </li>)}
             </ul>}
-          </div>
-        ))}
+          </div>;
+        })}
       </nav>
   </>;
   return <div className={rail ? "runtut-shell runtut-shell-rail" : "runtut-shell"}>

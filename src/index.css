@@ -74,3 +74,8 @@ body:has(.runtut-mobile-drawer[open]) { overflow:hidden; }
  .runtut-split-list { display:block; }
  .runtut-review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+.runtut-menu-label { display:flex; align-items:center; gap:.6rem; }
+.runtut-menu-group .ui-icbc__icon { --icon:1.2rem; }
+.runtut-menu-group > .ui-icbc { color:#355551; }
+.runtut-menu-group > .ui-icbc[aria-current] { color:#104a40; }

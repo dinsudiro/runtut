@@ -176,6 +176,7 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(true);
   const dataset = catalog.find(item => item.key === draft.dataset);
 
   useEffect(() => {
@@ -230,6 +231,7 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
           const points = (result.data ?? []) as Point[];
           setReport({ config: request, points: points.slice(0, 500), capped: points.length > 500 });
         }
+        setSetupOpen(false);
       } catch {
         if (!abort.signal.aborted) setError('Analisis gagal dijalankan. Coba lagi dengan periode atau kelompok yang lebih sempit.');
       } finally {
@@ -256,6 +258,7 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
       setReport(undefined);
       setLoading(false);
       setDraft(initial);
+      setSetupOpen(true);
       setError(config ? 'Sumber data laporan ini tidak tersedia untuk akun ini.'
         : 'Laporan ini memakai format Analitik lama. Pilih sumber dan jalankan analisis untuk memperbaruinya.');
       return;
@@ -310,13 +313,26 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
           if (item) open(item);
           else {
             setSavedId(undefined); setName(''); setDraft(initial); setRequest(undefined);
-            setReport(undefined); setLoading(false); setError(''); setNotice('');
+            setReport(undefined); setLoading(false); setError(''); setNotice(''); setSetupOpen(true);
           }
         }} />
       {savedError && <p role="alert">{savedError}</p>}
     </section>
 
-    <form className="analytics-panel" onSubmit={submit}>
+    {loading && <p role="status">Memuat hasil analisis…</p>}
+    {error && <p className="analytics-error" role="alert">{error}</p>}
+    {report && <Results report={report} catalog={catalog} />}
+    {currentReport && <section className="analytics-panel analytics-save" aria-label="Simpan analisis">
+      <label>Nama analisis<input value={name} maxLength={100} onChange={e => { setName(e.target.value); setNotice(''); }} /></label>
+      <Button type="button" disabled={!name.trim() || busy} onClick={() => void save()}>{savedId ? 'Perbarui analisis' : 'Simpan analisis'}</Button>
+      {notice && <p role="status">{notice}</p>}
+    </section>}
+
+    <Button type="button" aria-expanded={setupOpen} aria-controls="analytics-setup"
+      onClick={() => setSetupOpen(open => !open)}>
+      {setupOpen ? 'Tutup pengaturan analisis' : 'Atur analisis'}
+    </Button>
+    <form id="analytics-setup" className="analytics-panel" onSubmit={submit} hidden={!setupOpen}>
       <div className="analytics-fields">
         <Select label="Sumber data" value={draft.dataset} options={[{ key: '', label: catalogLoading ? 'Memuat sumber…' : 'Pilih sumber data' }, ...catalog]}
           onChange={key => setDraft({ ...initial, dataset: key })} />
@@ -361,14 +377,6 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
         </fieldset>
       </>}
       {dataset && <Button type="submit" disabled={loading}>{loading ? 'Memuat…' : 'Jalankan analisis'}</Button>}
-      {error && <p role="alert">{error}</p>}
     </form>
-
-    {report && <Results report={report} catalog={catalog} />}
-    {currentReport && <section className="analytics-panel analytics-save" aria-label="Simpan analisis">
-      <label>Nama analisis<input value={name} maxLength={100} onChange={e => { setName(e.target.value); setNotice(''); }} /></label>
-      <Button type="button" disabled={!name.trim() || busy} onClick={() => void save()}>{savedId ? 'Perbarui analisis' : 'Simpan analisis'}</Button>
-      {notice && <p role="status">{notice}</p>}
-    </section>}
   </div>;
 }
