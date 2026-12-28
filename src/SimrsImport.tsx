@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+const ummiWorkspaceId = '4731e646-f571-4b2b-a8be-744ebd93cb25';
+const excludedPayers = new Set([
+  'bpjs', 'bpjs kesehatan', 'bpjs kesehatan kota bogor', 'bpjs obat kronis 23 hari', 'bpjs thalasemia', 'pro bpjs 1', 'pro bpjs 2', 'pro bpjs 3', 'rencana bpjs',
+]);
+
 const fields = [
   ['registration', 'Registrasi', 'No.Reg', true],
   ['mrn', 'Nomor RM', 'No.RM', false],
@@ -23,8 +28,8 @@ type Visit = {
 };
 type Issue = { row: number; reason: string };
 type ImportRow = Visit & { sourceRow: number };
-type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; notes: Issue[] };
-type SavedResult = { inserted: number; duplicates: number; confirmed: number; attempted: number };
+type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; notes: Issue[] };
+type SavedResult = { inserted: number; duplicates: number; excluded: number; confirmed: number; attempted: number };
 const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
 const numberFormat = new Intl.NumberFormat('id-ID');
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -77,16 +82,22 @@ function amount(value: string) {
   return Number(value) === 0 ? null : value;
 }
 
-function validate(source: Source, mapping: Mapping): Preview {
-  const preview: Preview = { rows: [], errors: 0, fileDuplicates: 0, serverDuplicates: 0, notes: [] };
+function validate(source: Source, mapping: Mapping, workspace: string): Preview {
+  const preview: Preview = { rows: [], errors: 0, fileDuplicates: 0, serverDuplicates: 0, excluded: 0, notes: [] };
   const seen = new Set<string>();
   source.rows.forEach((row, i) => {
     const get = (key: Field) => row[mapping[key]] ?? '';
+    const payer_name = get('payer_name');
+    if (workspace === ummiWorkspaceId && excludedPayers.has(payer_name.trim().replace(/\s+/g, ' ').toLowerCase())) {
+      preview.excluded += 1;
+      preview.notes.push({ row: i + 1, reason: 'Penjamin dikecualikan dari impor SIMRS' });
+      return;
+    }
     try {
       const registration = get('registration'), patient_name = get('patient_name');
       const admitted_on = parseDate(get('admitted_on')), discharged_on = parseDate(get('discharged_on'));
       if (!registration || !patient_name) throw new Error('Nama pasien dan nomor registrasi wajib diisi');
-      const unit = get('unit'), payer_name = get('payer_name'), doctor_name = get('doctor_name');
+      const unit = get('unit'), doctor_name = get('doctor_name');
       if (!unit || !payer_name || !doctor_name) {
         const missing = [[unit, 'Unit'], [payer_name, 'Penjamin'], [doctor_name, 'Nama dokter']]
           .filter(([value]) => !value).map(([, label]) => label);
@@ -149,7 +160,7 @@ export default function SimrsImport({ client, workspace }: {
     controller.current = abort;
     setBusy(true); setPreview(null); setSaved(null); setIssuePage(0); setError(''); setStatus('Memvalidasi dan mengecek duplikat…');
     try {
-      const result = validate(source, mapping);
+      const result = validate(source, mapping, workspace);
       const duplicates = new Set<string>();
       const keys = result.rows.map(({ registration }) => registration);
       for (let i = 0; i < keys.length; i += 8000) {
@@ -181,23 +192,23 @@ export default function SimrsImport({ client, workspace }: {
     const abort = new AbortController();
     controller.current = abort;
     setBusy(true); setError('');
-    let inserted = 0, duplicates = 0, checked = 0;
+    let inserted = 0, duplicates = 0, excluded = 0, checked = 0;
     try {
       for (let i = 0; i < preview.rows.length; i += 1000) {
         setStatus(`Menyimpan ${numberFormat.format(checked)} / ${numberFormat.format(preview.rows.length)}…`);
         const chunk = preview.rows.slice(i, i + 1000).map(({ sourceRow: _sourceRow, ...visit }) => visit);
         const response = await client.rpc('hospitalops_patient_import_v2', {
           target_workspace: workspace, records: chunk, save_rows: true,
-        }).abortSignal(abort.signal).returns<{ inserted: number; duplicates: number }>();
+        }).abortSignal(abort.signal).returns<{ inserted: number; duplicates: number; excluded?: number }>();
         if (response.error || !response.data) throw Error('save failed');
-        inserted += response.data.inserted; duplicates += response.data.duplicates; checked += chunk.length;
+        inserted += response.data.inserted; duplicates += response.data.duplicates; excluded += response.data.excluded ?? 0; checked += chunk.length;
       }
       setStatus(`${numberFormat.format(inserted)} kunjungan disimpan. ${numberFormat.format(duplicates)} duplikat baru dilewati.`);
     } catch {
       setStatus('');
       setError('Impor terhenti. Periksa lagi sebelum melanjutkan. Baris yang sudah tersimpan akan dilewati.');
     } finally {
-      setSaved({ inserted, duplicates, confirmed: checked, attempted: preview.rows.length });
+      setSaved({ inserted, duplicates, excluded, confirmed: checked, attempted: preview.rows.length });
       controller.current = null; setBusy(false);
     }
   }
@@ -223,9 +234,9 @@ export default function SimrsImport({ client, workspace }: {
       {status && <p role="status">{status}</p>}
       {error && <p role="alert" className="text-red-800">{error}</p>}
       {preview && <div className="space-y-2">
-        <p>{numberFormat.format(preview.rows.length)} siap disimpan · {numberFormat.format(preview.errors)} tidak valid · {numberFormat.format(preview.fileDuplicates)} duplikat file · {numberFormat.format(preview.serverDuplicates)} sudah ada</p>
+        <p>{numberFormat.format(preview.rows.length)} siap disimpan · {numberFormat.format(preview.excluded)} dikecualikan karena penjamin · {numberFormat.format(preview.errors)} tidak valid · {numberFormat.format(preview.fileDuplicates)} duplikat file · {numberFormat.format(preview.serverDuplicates)} sudah ada</p>
         {saved && <p>
-          {numberFormat.format(saved.inserted)} tersimpan · {numberFormat.format(saved.duplicates)} duplikat saat simpan · {numberFormat.format(saved.attempted - saved.confirmed)} belum terkonfirmasi
+          {numberFormat.format(saved.inserted)} tersimpan · {numberFormat.format(saved.duplicates)} duplikat saat simpan · {numberFormat.format(saved.excluded)} dikecualikan saat simpan · {numberFormat.format(saved.attempted - saved.confirmed)} belum terkonfirmasi
         </p>}
         {preview.notes.length > 0 && <details className="rounded border p-3">
           <summary className="cursor-pointer">Rincian {numberFormat.format(preview.notes.length)} baris dilewati</summary>
