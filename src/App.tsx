@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase';
 import VisitDirectory from './VisitDirectory';
 import { Button } from './components/affectui/button-clean';
 
-const input = 'mt-1.5 w-full rounded-lg border border-control px-3 py-2.5';
+const input = 'mt-1.5 w-full rounded-lg border border-control bg-surface px-3 py-2.5';
 
 function AuthScreen({ client }: { client: SupabaseClient }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -78,7 +78,8 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
         </div>
       ) : (
         <form className="runtut-login space-y-4" onSubmit={signIn}>
-          <h1>Runtut</h1>
+          <h1 id="runtut-page-title">Runtut</h1>
+          <p className="text-muted">Analitik kunjungan untuk tim sales dan marketing</p>
           <div>
             <label htmlFor="email" className="font-medium">Email</label>
             <input className={input} id="email" name="email" type="email" autoComplete="username" required />
@@ -87,6 +88,8 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
             <label htmlFor="password" className="font-medium">Kata sandi</label>
             <input className={input} id="password" name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required />
           </div>
+          {notice && <p role="status" className="rt-notice" data-tone="success">{notice}</p>}
+          {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
           <Button className="w-full" type="submit" loading={pending} disabled={pending}>
             {pending ? 'Memproses…' : register ? 'Daftar akun' : 'Masuk'}
           </Button>
@@ -95,8 +98,8 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
           </button>
         </form>
       )}
-      {notice && <p role="status" className="mt-4 text-sm">{notice}</p>}
-      {error && <p className="mt-4 text-sm text-danger" role="alert">{error}</p>}
+      {session && notice && <p role="status" className="mt-4 text-sm">{notice}</p>}
+      {session && error && <p className="mt-4 text-sm text-danger" role="alert">{error}</p>}
     </>
   );
 }
