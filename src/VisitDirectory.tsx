@@ -1,6 +1,7 @@
 import PayerCrm, { payerProfileTabs, type PayerProfileTab } from './PayerCrm';
 import WorkspacePlan, { workspaceTargetKinds } from './WorkspacePlan';
 import WorkspaceRbac, { type WorkspaceAccess } from './WorkspaceRbac';
+import WorkspaceAnalytics, { analyticsWorkspaceId } from './WorkspaceAnalytics';
 import type { PlanKind } from './workspaceWorkbook';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -503,7 +504,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const [chosen, choose] = useState('');
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
   const [referenceKind, setReferenceKind] = useState<typeof references[number][0] | 'rbac'>('payer');
-  const [planKind, setPlanKind] = useState<PlanKind>('service');
+  const [planKind, setPlanKind] = useState<PlanKind | 'analytics'>('service');
   const [visitPage, setVisitPage] = useState<'directory' | 'import'>('directory');
   const [approvalView, setApprovalView] = useState<RequestStatus>('pending');
   const [payer, setPayer] = useState<string | null>(null);
@@ -540,6 +541,8 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   if (!access) return <div className="runtut-content"><LoadError message="Izin fitur gagal dimuat." retry={() => reloadAccess(n => n + 1)} />{account}</div>;
   const canEdit = membership?.role === 'owner';
   const allowed = access.features;
+  const canAnalyze = allowed.plan && access.role === 'manager' && workspace.id === analyticsWorkspaceId;
+  const activePlan = planKind === 'analytics' && !canAnalyze ? 'service' : planKind;
   const visiblePages = workspacePages.filter(([key]) =>
     key === 'reference' ? allowed.references || access.admin
     : key === 'visits' ? allowed.visits || allowed.import
@@ -553,7 +556,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   if (allowed.visits) visitItems.push(['directory', 'Daftar Kunjungan']);
   if (allowed.import) visitItems.push(['import', 'Impor Excel SIMRS']);
   const children: Record<WorkspacePage, Submenu[]> = {
-    plan: submenu(workspaceTargetKinds, planKind, setPlanKind),
+    plan: submenu([...workspaceTargetKinds, ...(canAnalyze ? [['analytics','Analitik'] as const] : [])], activePlan, setPlanKind),
     visits: allowed.import ? submenu(visitItems, importing ? 'import' : 'directory', setVisitPage) : [],
     claims: canEdit ? submenu(approvalViews, approvalView, setApprovalView) : [],
     reference: submenu([
@@ -628,7 +631,9 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       </div>
     </dialog>
     <section className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
-    {active === 'plan' ? <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={planKind} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
+    {active === 'plan' ? activePlan === 'analytics'
+      ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
+      : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
       onSelect={value => { setPayerTab('Profil Mitra'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} /> : claimsOpen ? <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={id => { if (allowed.visits) setApprovalVisit(id); }} /> : active === 'reference'
       ? referenceView === 'rbac'
