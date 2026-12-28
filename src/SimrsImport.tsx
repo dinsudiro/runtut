@@ -30,7 +30,7 @@ type Issue = { row: number; reason: string };
 type ImportRow = Visit & { sourceRow: number };
 type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; notes: Issue[] };
 type SavedResult = { inserted: number; duplicates: number; excluded: number; confirmed: number; attempted: number };
-const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
+const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 const numberFormat = new Intl.NumberFormat('id-ID');
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -214,7 +214,7 @@ export default function SimrsImport({ client, workspace }: {
   }
 
   const missing = mapping && fields.some(([key,,, required]) => required && mapping[key] < 0);
-  return <section className="rounded-lg border border-slate-200 p-3" aria-label="Impor Excel SIMRS">
+  return <section className="rounded-lg border border-line p-3" aria-label="Impor Excel SIMRS">
     <div className="mt-3 space-y-3 text-sm">
       <label className="block">File ekspor XLS rekap pasien perusahaan
         <input className="mt-1 block w-full" type="file" accept=".xls" disabled={busy}
@@ -232,13 +232,13 @@ export default function SimrsImport({ client, workspace }: {
       </div>}
       {source && <button className={control} disabled={busy || Boolean(missing)} onClick={check}>Validasi dan cek duplikat</button>}
       {status && <p role="status">{status}</p>}
-      {error && <p role="alert" className="text-red-800">{error}</p>}
+      {error && <p role="alert" className="text-danger">{error}</p>}
       {preview && <div className="space-y-2">
         <p>{numberFormat.format(preview.rows.length)} siap disimpan · {numberFormat.format(preview.excluded)} dikecualikan karena penjamin · {numberFormat.format(preview.errors)} tidak valid · {numberFormat.format(preview.fileDuplicates)} duplikat file · {numberFormat.format(preview.serverDuplicates)} sudah ada</p>
         {saved && <p>
           {numberFormat.format(saved.inserted)} tersimpan · {numberFormat.format(saved.duplicates)} duplikat saat simpan · {numberFormat.format(saved.excluded)} dikecualikan saat simpan · {numberFormat.format(saved.attempted - saved.confirmed)} belum terkonfirmasi
         </p>}
-        {preview.notes.length > 0 && <details className="rounded border p-3">
+        {preview.notes.length > 0 && <details className="rounded border p-3 border-line">
           <summary className="cursor-pointer">Rincian {numberFormat.format(preview.notes.length)} baris dilewati</summary>
           <ol className="mt-2 space-y-1">
             {preview.notes.slice(issuePage * 25, (issuePage + 1) * 25).map(({ row, reason }) =>
@@ -250,7 +250,7 @@ export default function SimrsImport({ client, workspace }: {
             <button className={control} disabled={(issuePage + 1) * 25 >= preview.notes.length} onClick={() => setIssuePage((page) => page + 1)}>Berikutnya</button>
           </nav>}
         </details>}
-        {!saved && preview.rows.length > 0 && <ul className="divide-y rounded border px-3">
+        {!saved && preview.rows.length > 0 && <ul className="divide-y rounded border px-3 border-line divide-line">
           {preview.rows.slice(0, 5).map((row) => <li key={row.registration} className="py-2">
             {row.patient_name} · {row.registration} · {row.discharged_on} · {row.unit} · {row.payer_name} · {row.doctor_name} · Rp {row.revenue === null ? '—' : numberFormat.format(Number(row.revenue))}
           </li>)}

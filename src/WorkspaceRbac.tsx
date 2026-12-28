@@ -95,8 +95,8 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
     : <p role="status">Memuat pengaturan akses…</p>;
 
   return <div className="space-y-4">
-    <p className="text-sm text-slate-700">Izin fitur menambah batas pada hak akses workspace, cakupan unit koordinator, dan penugasan PIC. Impor SIMRS, Setup Referensi, dan pengelolaan RBAC mengikuti akses admin workspace yang berlaku.</p>
-    <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+    <p className="text-sm text-muted">Izin fitur menambah batas pada hak akses workspace, cakupan unit koordinator, dan penugasan PIC. Impor SIMRS, Setup Referensi, dan pengelolaan RBAC mengikuti akses admin workspace yang berlaku.</p>
+    <section className="space-y-3 rounded-xl border border-line p-4">
       <h2 className="font-semibold">Tambah anggota</h2>
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={e => void addMember(e)}>
         <label className="grid gap-1 text-sm">Nama anggota
@@ -112,8 +112,8 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
         </label>
         <Button className="self-end justify-self-start" type="submit" disabled={busy}>Tambah anggota</Button>
       </form>
-      <p className="text-sm text-slate-700">Anggota baru mendaftar sendiri dengan email yang dicatat. Akses aktif setelah email terverifikasi dan anggota masuk.</p>
-      {data.pendingAccounts.length > 0 && <div className="space-y-2 border-t border-slate-200 pt-3">
+      <p className="text-sm text-muted">Anggota baru mendaftar sendiri dengan email yang dicatat. Akses aktif setelah email terverifikasi dan anggota masuk.</p>
+      {data.pendingAccounts.length > 0 && <div className="space-y-2 border-t border-line pt-3">
         <h3 className="text-sm font-semibold">Menunggu anggota masuk</h3>
         <ul className="space-y-2 text-sm">{data.pendingAccounts.map(item => <li key={item.email} className="break-words">
           <strong>{item.name}</strong> · {item.email} · {roles.find(([id]) => id === item.role)?.[1]}
@@ -121,7 +121,7 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
       </div>}
     </section>
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      <form className="space-y-3 rounded-xl border border-slate-200 p-4" onSubmit={e => void save(e, 'role')}>
+      <form className="space-y-3 rounded-xl border border-line p-4" onSubmit={e => void save(e, 'role')}>
         <h2 className="font-semibold">Jenis akun</h2>
         <label className="grid gap-1 text-sm">Anggota workspace
           <select className={control} value={account} disabled={busy} onChange={e => {
@@ -140,7 +140,7 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
         </label>
         <Button type="submit" disabled={busy || !account}>Simpan jenis akun</Button>
       </form>
-      <form className="space-y-3 rounded-xl border border-slate-200 p-4" onSubmit={e => void save(e, 'rules')}>
+      <form className="space-y-3 rounded-xl border border-line p-4" onSubmit={e => void save(e, 'rules')}>
         <h2 className="font-semibold">Izin fitur per role</h2>
         <label className="grid gap-1 text-sm">Role
           <select className={control} value={role} disabled={busy} onChange={e => { setRole(e.target.value as Role); setEdit({}); }}>
@@ -157,6 +157,6 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
       </form>
     </div>
     {message && <p role="status" className="text-sm">{message}</p>}
-    {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
   </div>;
 }

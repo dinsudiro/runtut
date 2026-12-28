@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase';
 import VisitDirectory from './VisitDirectory';
 import { Button } from './components/affectui/button-clean';
 
-const input = 'mt-1.5 w-full rounded-lg border border-slate-400 px-3 py-2.5';
+const input = 'mt-1.5 w-full rounded-lg border border-control px-3 py-2.5';
 
 function AuthScreen({ client }: { client: SupabaseClient }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -90,13 +90,13 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
           <Button className="w-full" type="submit" loading={pending} disabled={pending}>
             {pending ? 'Memproses…' : register ? 'Daftar akun' : 'Masuk'}
           </Button>
-          <button type="button" className="text-sm font-medium text-brand-900 underline" onClick={() => { setRegister(!register); setError(''); setNotice(''); }}>
+          <button type="button" className="text-sm font-medium text-link underline" onClick={() => { setRegister(!register); setError(''); setNotice(''); }}>
             {register ? 'Kembali ke masuk' : 'Daftar akun Runtut'}
           </button>
         </form>
       )}
       {notice && <p role="status" className="mt-4 text-sm">{notice}</p>}
-      {error && <p className="mt-4 text-sm text-red-800" role="alert">{error}</p>}
+      {error && <p className="mt-4 text-sm text-danger" role="alert">{error}</p>}
     </>
   );
 }

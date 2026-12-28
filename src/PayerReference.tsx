@@ -7,7 +7,7 @@ type PicReference = { name_key: string; pic_name: string | null; pic_user_id: st
 const typeKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 type Reference = { payer_key: string; payer_name: string; payer_type: string | number | null };
-const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
+const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 25;
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 const settings = {
@@ -139,7 +139,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
 
   return <section className="space-y-5" aria-label="Setup Referensi">
     {kind === 'payer' && <PayerBulk client={client} workspace={workspace} onSaved={() => setRefresh(value => value + 1)} />}
-    <form className="space-y-3 rounded-lg border border-slate-200 p-3" onSubmit={save}>
+    <form className="space-y-3 rounded-lg border border-line p-3" onSubmit={save}>
       <h3 className="font-semibold">{editing ? 'Ubah ' + config.classification : 'Tambah referensi ' + config.label}</h3>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-sm">Nama {config.label}
@@ -158,7 +158,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
             value={picDraft ?? picByType?.get(typeKey(type))?.pic_user_id ?? (picByType?.get(typeKey(type))?.pic_name ? 'legacy' : '')}
             legacyName={picByType?.get(typeKey(type))?.pic_user_id ? null : picByType?.get(typeKey(type))?.pic_name}
             disabled={saving || !type.trim() || !picByType} emptyLabel="Belum ditetapkan" onChange={setPicDraft} />
-          <p className="mt-1 text-xs text-slate-600">Berlaku untuk semua penjamin dengan tipe ini.</p>
+          <p className="mt-1 text-xs text-muted">Berlaku untuk semua penjamin dengan tipe ini.</p>
         </div>}
       </div>
       {kind === 'payer' && picError && <div role="alert" className="text-sm">
@@ -172,7 +172,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
         {editing && <button className={control} type="button" disabled={saving} onClick={reset}>Batal</button>}
       </div>
       {message && <p role="status">{message}</p>}
-      {saveError && <p role="alert" className="text-red-800">{saveError}</p>}
+      {saveError && <p role="alert" className="text-danger">{saveError}</p>}
     </form>
     <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
       <label className="text-sm">Cari referensi {config.label}
@@ -185,11 +185,11 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     {listError && <div role="alert"><p>Referensi gagal dimuat.</p>
       <button className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button></div>}
     {!loading && !listError && rows.length === 0 && <p>Tidak ada referensi {config.label}.</p>}
-    {rows.length > 0 && <ul className="divide-y rounded-lg border border-slate-200">
+    {rows.length > 0 && <ul className="divide-y rounded-lg border border-line divide-line">
       {rows.slice(0, pageSize).map((item) => <li key={item.payer_key} className="flex items-center justify-between gap-3 p-3">
         <div className="min-w-0 break-words"><p className="font-medium">{item.payer_name}</p>
-          <p className="text-sm text-slate-600">{kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan'}</p>
-          {kind === 'payer' && picByType && <p className="text-sm text-slate-600">PIC Utama: {picByType.get(typeKey(String(item.payer_type ?? '')))?.pic_name ?? 'Belum ditetapkan'}</p>}
+          <p className="text-sm text-muted">{kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan'}</p>
+          {kind === 'payer' && picByType && <p className="text-sm text-muted">PIC Utama: {picByType.get(typeKey(String(item.payer_type ?? '')))?.pic_name ?? 'Belum ditetapkan'}</p>}
         </div>
         <button className={control} disabled={saving} aria-label={'Ubah ' + item.payer_name}
           onClick={() => { setEditing(item); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setMessage(''); setSaveError(''); }}>Ubah</button>

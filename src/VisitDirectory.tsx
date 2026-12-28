@@ -51,7 +51,7 @@ type FilterOptions = { units: string[]; payer_types: string[] };
 type Page = { rows: Visit[]; more: boolean; next_cursor: string | null };
 type Result<T> = { data: T | null; pending: boolean; error: boolean };
 
-const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm font-medium disabled:opacity-50';
+const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm font-medium disabled:opacity-50';
 const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' });
 const formatDate = (value: string | null) => value ? date.format(new Date(value + 'T00:00:00Z')) : '—';
@@ -77,7 +77,7 @@ function useQuery<T>(request: (signal: AbortSignal) => PromiseLike<{ data: T | n
 
 function LoadError({ message, retry }: { message: string; retry: () => void }) {
   return <div role="alert" className="space-y-2 text-sm">
-    <p className="text-red-800">{message}</p>
+    <p className="text-danger">{message}</p>
     <button className={control} onClick={retry}>Coba lagi</button>
   </div>;
 }
@@ -206,7 +206,7 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
       value={pic} legacyName={visit.pic_user_id ? null : visit.pic_override} emptyLabel="Ikuti PIC otomatis"
       disabled={pending} onChange={setPic} />}
     <TouchpointPicker client={client} workspace={workspace} selected={visit.touchpoint} disabled={pending} />
-    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+    <fieldset className="space-y-2 rounded-lg border border-line p-3">
       <legend className="px-1 text-sm font-semibold">Teman UCC</legend>
       <label className="block text-sm">Pasien dari Teman UCC
         <select className={control + ' mt-1 block w-full'} value={ucc} disabled={pending}
@@ -221,11 +221,11 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
         requestVisit={!canManage && procedureStatus === 'ready' ? visit.id : undefined} />}
     </fieldset>
     {sample.error && <LoadError message="Sample Rujukan gagal diperiksa." retry={sample.retry} />}
-    {sample.data && sample.data.status !== 'ineligible' && <div className="rounded-lg border border-slate-200 p-3 text-sm">
+    {sample.data && sample.data.status !== 'ineligible' && <div className="rounded-lg border border-line p-3 text-sm">
       <p>Sample Rujukan</p>
       <p className="font-semibold">{sampleMatchLabel(sample.data)}</p>
     </div>}
-    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+    <fieldset className="space-y-2 rounded-lg border border-line p-3">
       <legend className="px-1 text-sm font-semibold">Tindakan</legend>
       {procedureStatus === 'loading' && <p role="status" className="text-sm">Memuat referensi tindakan…</p>}
       {procedureStatus === 'error' && <div role="alert" className="text-sm">
@@ -235,7 +235,7 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
       {procedureStatus === 'ready' && choices.length === 0 && <p className="text-sm">Tambahkan tindakan di Setup Referensi.</p>}
       {selected.map((id, index) => {
         const chosen = choices.find((item) => item.id === id);
-        return <div key={index} className="space-y-2 rounded border border-slate-200 p-2">
+        return <div key={index} className="space-y-2 rounded border border-line p-2">
           <label className="block text-sm">Nama Tindakan {index + 1}
             <select className={control + ' mt-1 block w-full'} value={id}
               disabled={pending || procedureStatus !== 'ready'}
@@ -253,7 +253,7 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
         disabled={pending || procedureStatus !== 'ready' || selected.length >= Math.min(50, choices.length) || selected.includes('')}
         onClick={() => setSelected([...selected, ''])}>Tambah tindakan</button>
     </fieldset>
-    {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={control} disabled={pending} onClick={onCancel}>Batal</button>
       {conflict ? <button type="button" className={control} onClick={onConflict}>Muat versi terbaru</button>
@@ -315,10 +315,10 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
       {saved && !showEditor && <p role="status" className="mb-3 text-sm">Perubahan disimpan.</p>}
       {data && !showEditor && <dl className="grid grid-cols-2 gap-4 text-sm">
         {fields.map(([label, value]) => <div key={label}>
-          <dt className="text-slate-600">{label}</dt><dd className="break-words font-medium">{value ?? '—'}</dd>
+          <dt className="text-muted">{label}</dt><dd className="break-words font-medium">{value ?? '—'}</dd>
         </div>)}
         {data.procedures?.length ? <div className="col-span-2">
-          <dt className="text-slate-600">Tindakan dan Kategori Perawatan</dt>
+          <dt className="text-muted">Tindakan dan Kategori Perawatan</dt>
           <dd className="break-words font-medium">
             <ul className="space-y-1">
               {data.procedures.map((item) => <li key={item.id}>{item.procedure_name} · {item.care_category}</li>)}
@@ -345,7 +345,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
   return inline
     ? <section className="runtut-detail-panel" aria-labelledby="visit-title">{content}</section>
     : <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); onClose(); }}
-        aria-labelledby="visit-title" className="w-[calc(100%-2rem)] max-w-lg rounded-xl p-5 backdrop:bg-slate-950/50">{content}</dialog>;
+        aria-labelledby="visit-title" className="w-[calc(100%-2rem)] max-w-lg rounded-xl p-5 backdrop:bg-[var(--scrim)]">{content}</dialog>;
 }
 
 function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, previous, next, onVisitChange }: {
@@ -375,18 +375,18 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
     {pending && <p role="status">Memuat kunjungan…</p>}
     {error && <LoadError message="Daftar kunjungan gagal dimuat." retry={retry} />}
     {data?.rows.length === 0 && <p>Tidak ada kunjungan yang cocok.</p>}
-    {Boolean(data?.rows.length) && <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+    {Boolean(data?.rows.length) && <ul className="divide-y divide-line rounded-xl border border-line">
       {data?.rows.map((visit) => <li key={visit.id} className="grid gap-2 px-4 py-3 sm:grid-cols-3 sm:items-center">
-        <button className="min-h-10 text-left font-semibold text-brand-900 underline underline-offset-4"
+        <button className="min-h-10 text-left font-semibold text-link underline underline-offset-4"
           onClick={(event) => { trigger.current = event.currentTarget; select(visit.id); }}>
           {visit.patient_name}
-          {visit.registration && <span className="block text-xs font-normal text-slate-600">{visit.registration}</span>}
+          {visit.registration && <span className="block text-xs font-normal text-muted">{visit.registration}</span>}
         </button>
         <div className="break-words text-sm">
           <p>{visit.unit ?? '—'}</p>
-          {visit.payer_name && <p className="text-slate-600">{visit.payer_name} · {visit.payer_type ?? 'Belum terpetakan'}</p>}
+          {visit.payer_name && <p className="text-muted">{visit.payer_name} · {visit.payer_type ?? 'Belum terpetakan'}</p>}
         </div>
-        <span className="text-sm text-slate-600">Keluar {formatDate(visit.discharged_on)}</span>
+        <span className="text-sm text-muted">Keluar {formatDate(visit.discharged_on)}</span>
       </li>)}
     </ul>}
     <nav aria-label="Paginasi kunjungan" className="flex flex-wrap items-center gap-3">
@@ -432,7 +432,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
           placeholder="Nama pasien, nomor RM, atau registrasi"
           value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })} />
       </label>
-      <details className="rounded-lg border border-slate-200 p-3" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
+      <details className="rounded-lg border border-line p-3" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-medium">Filter kunjungan{activeFilters ? ' · aktif' : ''}</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {fields.map(({ name, label, type }) => <label key={name} className="block min-w-0 text-sm">
@@ -457,7 +457,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
         {options.pending && <p role="status" className="mt-2 text-sm">Memuat pilihan filter…</p>}
         {options.error && <LoadError message="Pilihan filter gagal dimuat." retry={options.retry} />}
       </details>
-      {invalidRange && <p role="alert" className="text-sm text-red-800">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
+      {invalidRange && <p role="alert" className="text-sm text-danger">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
       <div className="flex gap-2">
         <button type="submit" className={control} disabled={invalidRange}>Terapkan</button>
         {(activeFilters || Object.values(draft).some(Boolean)) && <button type="button" className={control}

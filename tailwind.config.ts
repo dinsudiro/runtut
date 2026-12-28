@@ -1,24 +1,24 @@
 import type { Config } from 'tailwindcss';
 
-// Warna dipakai sebagai token. Nilai diambil dari bahasa warna di PRD 1.2:
-// hijau tua untuk aksi dan nilai positif, abu-abu untuk latar, merah hanya untuk status gagal.
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        brand: {
-          50: '#eef8f3',
-          100: '#d4eee2',
-          600: '#1f7a55',
-          700: '#17603f',
-          900: '#0d3324',
-        },
-        danger: '#b42318',
+        canvas: 'var(--canvas)',
+        surface: 'var(--surface)',
+        subtle: 'var(--subtle)',
+        line: 'var(--line)',
+        control: 'var(--control)',
+        ink: 'var(--ink)',
+        muted: 'var(--muted)',
+        link: 'var(--link)',
+        primary: { DEFAULT: 'var(--primary)', soft: 'var(--primary-soft)' },
+        success: { DEFAULT: 'var(--success)', soft: 'var(--success-soft)' },
+        warning: { DEFAULT: 'var(--warning)', soft: 'var(--warning-soft)' },
+        danger: { DEFAULT: 'var(--danger)', soft: 'var(--danger-soft)' },
       },
-      borderRadius: {
-        card: '14px',
-      },
+      borderRadius: { card: '12px' },
     },
   },
   plugins: [],

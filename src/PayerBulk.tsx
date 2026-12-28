@@ -87,7 +87,7 @@ export default function PayerBulk({ client, workspace, onSaved }: {
     } catch { setError('Impor gagal. Periksa izin dan format file, lalu coba lagi.'); }
     finally { setBusy(false); }
   }
-  return <details className="space-y-3 rounded-lg border border-slate-200 p-3">
+  return <details className="space-y-3 rounded-lg border border-line p-3">
     <summary className="cursor-pointer font-semibold">Impor Penjamin dari Excel</summary>
     <label className="grid gap-1 text-sm">File Setup Referensi (.xlsx)
       <input type="file" accept=".xlsx" disabled={busy} onChange={e => {
@@ -97,7 +97,7 @@ export default function PayerBulk({ client, workspace, onSaved }: {
     {preview && <div className="space-y-2 text-sm">
       <p>{preview.entries.length} penjamin unik. {preview.duplicates} duplikat identik dilewati.</p>
       <p>Impor menambah penjamin baru dan memperbarui tipe penjamin yang sudah ada.</p>
-      <ul className="max-h-40 space-y-1 overflow-auto rounded border p-2" aria-label="Pratinjau penjamin">
+      <ul className="max-h-40 space-y-1 overflow-auto rounded border p-2 border-line" aria-label="Pratinjau penjamin">
         {preview.entries.map(row => <li key={key(row.name)}>{row.name} · {row.payer_type}{row.pic && row.pic !== '-' ? ' · ' + row.pic : ''}</li>)}
       </ul>
       {picGroups.size > 0 && <label className="flex items-start gap-2">
@@ -107,6 +107,6 @@ export default function PayerBulk({ client, workspace, onSaved }: {
       <button className={control} type="button" disabled={busy} onClick={() => void save()}>{busy ? 'Menyimpan…' : 'Simpan impor'}</button>
     </div>}
     {result && <p role="status" className="text-sm">{result.added} penjamin baru, {result.updated} tipe diperbarui, {result.skipped} tanpa perubahan tipe. {result.pic} PIC per tipe diperbarui.</p>}
-    {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
   </details>;
 }

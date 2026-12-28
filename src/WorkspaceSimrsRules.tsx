@@ -58,7 +58,7 @@ export default function WorkspaceSimrsRules({ client, workspace, line, onChange 
     } catch { setError('Aturan gagal dilepas.'); }
     finally { setBusy(false); }
   }
-  return <details className="border-t border-slate-200 pt-3">
+  return <details className="border-t border-line pt-3">
     <summary className="cursor-pointer font-medium">Pemetaan aktual SIMRS</summary>
     <p className="my-2 text-sm">Aturan berlaku untuk semua bulan pada layanan ini. Gunakan tindakan khusus jika beberapa layanan berada di unit dan tipe penjamin yang sama.</p>
     <ul className="space-y-2 text-sm">{rules.map(rule => <li key={JSON.stringify(rule)} className="flex flex-wrap items-center gap-2">
@@ -76,6 +76,6 @@ export default function WorkspaceSimrsRules({ client, workspace, line, onChange 
       </select></label>
       <button className={control + ' self-end justify-self-start'} disabled={busy}>Tambah aturan SIMRS</button>
     </form>
-    {error && <p className="text-sm text-red-800" role="alert">{error}</p>}
+    {error && <p className="text-sm text-danger" role="alert">{error}</p>}
   </details>;
 }

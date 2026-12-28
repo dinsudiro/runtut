@@ -117,11 +117,11 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
       {[...details, ['Unit', row.unit], ['PIC usulan', row.suggested_pic], ['Status', currentStatus(row, simrs)], ['Aktual otomatis', row.kind === 'service' ? simrs?.mapped ? 'SIMRS berdasarkan tanggal keluar dan atribusi PIC' : 'Aturan SIMRS belum terpasang' : null],
         ['Sumber aktual', row.source], ['Sumber keuangan', row.finance_source], ['Bukti manual terakhir', simrs?.mapped ? null : actual?.evidence],
         ['Update manual terakhir', actual && !simrs?.mapped ? new Date(actual.updated_at).toLocaleString('id-ID') : null]]
-        .filter(([, value]) => value).map(([name, value]) => <div key={name}><dt className="text-slate-600">{name}</dt><dd className="break-words font-medium">{value}</dd></div>)}
+        .filter(([, value]) => value).map(([name, value]) => <div key={name}><dt className="text-muted">{name}</dt><dd className="break-words font-medium">{value}</dd></div>)}
     </dl>
     {editing && serviceLine >= 21 && serviceLine <= 41 && serviceLine !== 36 &&
       <WorkspaceSimrsRules client={client} workspace={workspace} line={serviceLine} onChange={onRefreshSimrs} />}
-    {(editing || canRecord) && <form className="grid gap-3 border-t border-slate-200 pt-3" onSubmit={save}>
+    {(editing || canRecord) && <form className="grid gap-3 border-t border-line pt-3" onSubmit={save}>
       {editing && <PicAccountSelect client={client} workspace={workspace} value={pic} label="Akun PIC"
         disabled={busy} emptyLabel="Pilih akun PIC" onChange={setPic} />}
       <label className="grid gap-1 text-sm">{editing ? 'Target ' : 'Aktual '}{row.kind === 'service' ? 'volume' : row.measure ?? 'proses'}
@@ -140,7 +140,7 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
         : <label className="grid gap-1 text-sm">Bukti / referensi aktual
           <input name="evidence" className={control} maxLength={500} defaultValue={actual?.evidence ?? ''} required />
         </label>}
-      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <Button type="submit" className="justify-self-start" loading={busy} disabled={busy}>Simpan {editing ? 'target' : 'capaian'}</Button>
     </form>}
   </section>;

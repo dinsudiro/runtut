@@ -4,7 +4,7 @@ import { PicAccountSelect } from './PicAccounts';
 
 export type Affiliate = { id: string; affiliate_name: string; pic_name?: string | null; pic_user_id?: string | null };
 type Scope = { client: SupabaseClient; workspace: string };
-const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50';
+const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 const pageSize = 20;
 
 function useAffiliateSearch({ client, workspace }: Scope, query: string, page: number, refresh: number, enabled: boolean) {
@@ -89,7 +89,7 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
     Nama Teman UCC <strong>{pendingName}</strong> sudah diajukan dan menunggu approval Manager.
   </p>;
 
-  if (selected) return <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
+  if (selected) return <div className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm border-line">
     <span>Teman UCC: <strong>{selected.affiliate_name}</strong></span>
     <button type="button" className={control} disabled={disabled} onClick={() => { setQuery(''); onSelect(null); }}>Ganti affiliator</button>
     {pendingNotice}
@@ -116,13 +116,13 @@ export function AffiliatePicker({ client, workspace, selected, onSelect, disable
         onClick={submitName}>{submitting ? 'Mengajukan…' : 'Ajukan Teman UCC'}</button>}
     </div>}
     {requestStatus && <p className="text-sm" role="status">{requestStatus}</p>}
-    {result.rows.length > 0 && <ul aria-label="Hasil pencarian Teman UCC" className="max-h-48 divide-y overflow-y-auto rounded border">
+    {result.rows.length > 0 && <ul aria-label="Hasil pencarian Teman UCC" className="max-h-48 divide-y overflow-y-auto rounded border border-line divide-line">
       {result.rows.slice(0, pageSize).map((item) => <li key={item.id}>
-        <button type="button" className="min-h-10 w-full break-words px-3 py-2 text-left text-sm hover:bg-slate-100"
+        <button type="button" className="min-h-10 w-full break-words px-3 py-2 text-left text-sm hover:bg-subtle"
           disabled={disabled} onClick={() => onSelect(item)}>{item.affiliate_name}</button>
       </li>)}
     </ul>}
-    {result.rows.length > pageSize && <p className="text-xs text-slate-600">Ketik nama lebih lengkap untuk mempersempit hasil.</p>}
+    {result.rows.length > pageSize && <p className="text-xs text-muted">Ketik nama lebih lengkap untuk mempersempit hasil.</p>}
   </div>;
 }
 
@@ -167,7 +167,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
   }
 
   return <section className="space-y-4" aria-label="Teman UCC">
-    <form className="space-y-2 rounded-lg border border-slate-200 p-3" onSubmit={save}>
+    <form className="space-y-2 rounded-lg border border-line p-3" onSubmit={save}>
       <label className="block text-sm">Nama affiliator Ummi Care Club
         <input ref={nameInput} className={control + ' mt-1 block w-full'} value={name} maxLength={200}
           required disabled={busy} onChange={(event) => setName(event.target.value)} />
@@ -182,7 +182,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
         {editing && <button type="button" className={control} disabled={busy} onClick={() => { reset(); setError(''); }}>Batal</button>}
       </div>
       {status && <p role="status">{status}</p>}
-      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </form>
     <label className="block text-sm">Cari Teman UCC
       <input type="search" className={control + ' mt-1 block w-full'} value={search} maxLength={200}
@@ -192,11 +192,11 @@ export default function TemanUcc({ client, workspace }: Scope) {
     {result.error && <div role="alert"><p>Daftar gagal dimuat.</p>
       <button className={control} onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button></div>}
     {!result.pending && !result.error && result.rows.length === 0 && <p>Belum ada nama yang cocok.</p>}
-    {result.rows.length > 0 && <ul className="divide-y rounded border">
+    {result.rows.length > 0 && <ul className="divide-y rounded border border-line divide-line">
       {result.rows.slice(0, pageSize).map((item) => <li key={item.id} className="flex items-center justify-between gap-3 p-3">
         <div className="min-w-0 break-words">
           <p className="font-medium">{item.affiliate_name}</p>
-          <p className="text-sm text-slate-600">PIC: {item.pic_name ?? 'Belum ditetapkan'}</p>
+          <p className="text-sm text-muted">PIC: {item.pic_name ?? 'Belum ditetapkan'}</p>
         </div>
         <button type="button" className={control} disabled={busy} aria-label={'Ubah ' + item.affiliate_name}
           onClick={() => { setEditing(item); setName(item.affiliate_name); setPic(item.pic_user_id ?? (item.pic_name ? 'legacy' : '')); setPicChanged(false); setStatus(''); setError(''); }}>Ubah</button>
