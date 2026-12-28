@@ -1,231 +1,278 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Button } from './components/affectui/button-clean';
-import { planUnits } from './workspaceWorkbook';
 import './workspace-analytics.css';
 
 export const analyticsWorkspaceId = '4731e646-f571-4b2b-a8be-744ebd93cb25';
-type Metric = 'volume' | 'revenue';
-type Grouping = 'month' | 'unit' | 'service';
+
+type Option = { key: string; label: string };
+type Measure = Option & { money: boolean };
+type Dataset = Option & { dated: boolean; dimensions: Option[]; measures: Measure[] };
 type Chart = 'table' | 'bar' | 'line';
-type Config = { name: string; metric: Metric; grouping: Grouping; chart: Chart; unit: string; start_month: string; end_month: string };
-type Saved = Config & { id: string };
-type VisitActual = { mapped: boolean; volume: number | null; revenue: number | null };
-type Target = { key: string; period: string; title: string; unit: string; payer: string | null; volume: number | null;
-  revenue: number | null; actual_finance: number | null; runtut_plan_actuals: { volume: number } | { volume: number }[] | null };
-export type AnalyticsPoint = { label: string; target: number; actual: number | null; loaded: number; total: number };
-type Loaded = { targets: Target[]; automatic: Record<string, VisitActual> };
-const control = 'rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm';
+type Config = {
+  dataset: string; dimension: string; breakdown: string; measure: string;
+  operation: string; from: string; to: string; filter: string; chart: Chart;
+};
+type Saved = { id: string; name: string; configuration: Config | null };
+type Point = { label: string; series: string | null; value: number | null };
+type Report = { config: Config; points: Point[]; capped: boolean };
+const initial: Config = {
+  dataset: '', dimension: '', breakdown: '', measure: 'count', operation: 'count',
+  from: '', to: '', filter: '', chart: 'table',
+};
+const operations: Option[] = [
+  { key: 'sum', label: 'Total' }, { key: 'avg', label: 'Rata-rata' },
+  { key: 'min', label: 'Minimum' }, { key: 'max', label: 'Maksimum' },
+  { key: 'count', label: 'Jumlah data terisi' },
+];
+const charts: Option[] = [
+  { key: 'table', label: 'Tabel' }, { key: 'bar', label: 'Grafik batang' }, { key: 'line', label: 'Grafik garis' },
+];
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
-const monthLabel = new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-const format = (metric: Metric, value: number | null) => value == null ? '—' : (metric === 'revenue' ? 'Rp' : '') + number.format(value);
-const presets = (metric: Metric): Config => ({ name: metric === 'volume' ? 'Volume vs Target' : 'Pendapatan vs Target',
-  metric, grouping: 'month', chart: 'bar', unit: '', start_month: '2027-01-01', end_month: '2027-12-01' });
+const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 
-export function analyticsMonths(start: string, end: string) {
-  const months: string[] = [];
-  if (!/^20\d\d-(0[1-9]|1[0-2])-01$/.test(start) || !/^20\d\d-(0[1-9]|1[0-2])-01$/.test(end)) return months;
-  const next = new Date(start);
-  while (next.toISOString().slice(0, 10) <= end && months.length <= 12) {
-    months.push(next.toISOString().slice(0, 10)); next.setUTCMonth(next.getUTCMonth() + 1);
-  }
-  return months.length <= 12 ? months : [];
+function Select({ label, value, options, onChange }: {
+  label: string; value: string; options: Option[]; onChange: (value: string) => void;
+}) {
+  return <label>{label}<select value={value} onChange={e => onChange(e.target.value)}>
+    {options.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
+  </select></label>;
 }
 
-export function buildAnalyticsPoints(data: Loaded, config: Config): AnalyticsPoint[] {
-  const totals = new Map<string, AnalyticsPoint>();
-  for (const row of data.targets) {
-    if (config.unit && row.unit !== config.unit) continue;
-    const service = [row.title, row.payer].filter(Boolean).join(' · ');
-    const key = config.grouping === 'month' ? row.period : config.grouping === 'unit' ? row.unit : service;
-    const label = config.grouping === 'month' ? monthLabel.format(new Date(row.period)) : key;
-    const automatic = data.automatic[row.key];
-    const manual = Array.isArray(row.runtut_plan_actuals) ? row.runtut_plan_actuals[0] : row.runtut_plan_actuals;
-    const target = row[config.metric];
-    if (target == null) continue;
-    const value = automatic?.mapped ? automatic[config.metric] : config.metric === 'volume' ? manual?.volume : row.actual_finance;
-    const point = totals.get(key) ?? { label, target: 0, actual: null, loaded: 0, total: 0 };
-    point.target += target; point.total++;
-    if (value != null) { point.actual = (point.actual ?? 0) + value; point.loaded++; }
-    totals.set(key, point);
-  }
-  return [...totals.entries()].sort(([a],[b]) => a.localeCompare(b,'id')).map(([,point]) => point);
+function Trend({ points, format }: { points: Point[]; format: (value: number | null) => string }) {
+  const values = points.flatMap(p => p.value == null ? [] : [p.value]);
+  const low = Math.min(0, ...values), high = Math.max(0, ...values);
+  const width = Math.max(360, points.length * 62);
+  const x = (i: number) => 60 + i * (width - 110) / Math.max(1, points.length - 1);
+  const y = (value: number) => 20 + (high - value) * 135 / (high - low || 1);
+  return <div className="analytics-scroll"><svg width={width} height="200" role="img" aria-label="Grafik garis per bulan">
+    <line x1="52" x2={width - 12} y1={y(0)} y2={y(0)} stroke="#94a3b8" />
+    {points.map((point, i) => {
+      const previous = points[i - 1];
+      const consecutive = previous && /^\d{4}-\d{2}$/.test(previous.label) && /^\d{4}-\d{2}$/.test(point.label)
+        && (Number(point.label.slice(0, 4)) - Number(previous.label.slice(0, 4))) * 12
+        + Number(point.label.slice(5)) - Number(previous.label.slice(5)) === 1;
+      return <g key={point.label}>
+        {consecutive && previous.value != null && point.value != null &&
+          <line x1={x(i - 1)} x2={x(i)} y1={y(previous.value)} y2={y(point.value)} stroke="#0369a1" strokeWidth="2" />}
+        {point.value != null && <circle cx={x(i)} cy={y(point.value)} r="4" fill="#0369a1"><title>{point.label} · {format(point.value)}</title></circle>}
+        <text x={x(i)} y="182" textAnchor="middle" fontSize="11" fill="#334155">{point.label}</text>
+      </g>;
+    })}
+  </svg></div>;
 }
 
-function LineChart({ points }: { points: AnalyticsPoint[] }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const node = canvas.current;
-    const context = node?.getContext('2d');
-    if (!node || !context) return;
-    const w = node.width, h = node.height, pad = 26;
-    const max = Math.max(1,...points.flatMap(p => [p.target,p.actual ?? 0]));
-    const min = Math.min(0,...points.map(p => p.actual ?? 0));
-    context.clearRect(0,0,w,h);
-    for (const [field,color] of [['target','#507a9a'],['actual','#147363']] as const) {
-      context.strokeStyle=color; context.fillStyle=color; context.lineWidth=3;
-      let previous: [number,number] | null = null;
-      points.forEach((point,i) => {
-        const value = point[field];
-        if (value == null) { previous = null; return; }
-        const x = pad+(w-2*pad)*i/Math.max(1,points.length-1);
-        const y = h-pad-(h-2*pad)*(value-min)/(max-min);
-        if (previous) { context.beginPath(); context.moveTo(...previous); context.lineTo(x,y); context.stroke(); }
-        context.beginPath(); context.arc(x,y,4,0,2*Math.PI); context.fill(); previous=[x,y];
-        context.fillStyle='#334155'; context.font='13px sans-serif'; context.textAlign=i===points.length-1?'right':'left';
-        context.fillText(point.label.split(' ')[0],x,h-5); context.fillStyle=color;
-      });
-    }
-  },[points]);
-  return <canvas ref={canvas} width={760} height={245} className="analytics-line" role="img" aria-label="Grafik tren aktual dan target. Nilai lengkap tersedia di tabel." />;
+function Results({ report, catalog }: { report: Report; catalog: Dataset[] }) {
+  const { config, points } = report;
+  const dataset = catalog.find(item => item.key === config.dataset);
+  const measure = dataset?.measures.find(item => item.key === config.measure);
+  const format = (value: number | null) => value == null ? '—' :
+    (measure?.money && config.operation !== 'count' ? money : number).format(value);
+  const max = Math.max(1, ...points.map(p => Math.abs(p.value ?? 0)));
+  return <section className="analytics-panel" aria-label="Hasil analisis">
+    <h2>{dataset?.label} · {measure?.label}</h2>
+    {report.capped && <p role="status">Menampilkan 500 kelompok pertama. Persempit filter untuk melihat kelompok lain.</p>}
+    {points.length === 0 ? <p>Belum ada data untuk pilihan ini.</p> : <>
+      {config.chart === 'line' && <Trend points={points} format={format} />}
+      <div className="analytics-scroll">
+        <table>
+          <thead><tr>
+            <th>{dataset?.dimensions.find(d => d.key === config.dimension)?.label ?? 'Kelompok'}</th>
+            {config.breakdown && <th>{dataset?.dimensions.find(d => d.key === config.breakdown)?.label}</th>}
+            <th>Nilai</th>
+            {config.chart === 'bar' && <th>Grafik</th>}
+          </tr></thead>
+          <tbody>{points.map(point => <tr key={JSON.stringify([point.label, point.series])}>
+            <td>{point.label}</td>{config.breakdown && <td>{point.series}</td>}<td>{format(point.value)}</td>
+            {config.chart === 'bar' && <td className="analytics-track"><div aria-hidden="true">
+              <span className="analytics-zero" />
+              {point.value != null && <span className="analytics-bar" style={{
+                width: Math.abs(point.value) / max * 50 + '%',
+                left: (point.value < 0 ? 50 - Math.abs(point.value) / max * 50 : 50) + '%',
+              }} />}
+            </div></td>}
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </>}
+  </section>;
 }
 
 export default function WorkspaceAnalytics({ client, workspace }: { client: SupabaseClient; workspace: string }) {
-  const [draft, setDraft] = useState<Config>(presets('volume'));
-  const [view, setView] = useState<Config>(presets('volume'));
+  const [catalog, setCatalog] = useState<Dataset[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [draft, setDraft] = useState<Config>(initial);
+  const [request, setRequest] = useState<Config>();
+  const [report, setReport] = useState<Report>();
   const [saved, setSaved] = useState<Saved[]>([]);
   const [savedId, setSavedId] = useState<string>();
-  const [loaded, setLoaded] = useState<Loaded>();
+  const [name, setName] = useState('');
   const [error, setError] = useState('');
-  const [settingsError, setSettingsError] = useState('');
+  const [savedError, setSavedError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [refresh, reload] = useState(0);
-  useEffect(() => {
-    const abort = new AbortController();
-    void Promise.resolve(client.from('runtut_saved_analytics').select('*').eq('workspace_id',workspace)
-      .order('name').returns<Saved[]>().abortSignal(abort.signal)).then(result => {
-      if (abort.signal.aborted) return;
-      if (result.error) setSettingsError('Daftar analisis tersimpan gagal dimuat.'); else setSaved(result.data ?? []);
-    }).catch(() => { if (!abort.signal.aborted) setSettingsError('Daftar analisis tersimpan gagal dimuat.'); });
-    return () => abort.abort();
-  },[client,workspace,refresh]);
+  const [loading, setLoading] = useState(false);
+  const dataset = catalog.find(item => item.key === draft.dataset);
 
   useEffect(() => {
     const abort = new AbortController();
-    setLoaded(undefined); setError('');
     void (async () => {
       try {
-        const periods = analyticsMonths(view.start_month,view.end_month);
-        const targets: Target[] = [];
-        for (let offset=0; !abort.signal.aborted; offset+=500) {
-          const result = await client.from('runtut_plan_targets').select('key,period,title,unit,payer,volume,revenue,actual_finance,runtut_plan_actuals(volume)')
-            .eq('workspace_id',workspace).eq('kind','service').eq('active',true).not('pic_id','is',null)
-            .gte('period',view.start_month).lte('period',view.end_month).order('period').order('key')
-            .range(offset,offset+499).returns<Target[]>().abortSignal(abort.signal);
-          if (result.error) throw result.error;
-          targets.push(...(result.data ?? []));
-          if ((result.data?.length ?? 0)<500) break;
-        }
-        const automatic: Record<string, VisitActual> = {};
-        const availablePeriods = periods.filter(period => targets.some(row => row.period===period));
-        for (let i=0;i<availablePeriods.length && !abort.signal.aborted;i+=3) {
-          const queries = await Promise.all(availablePeriods.slice(i,i+3).map(period =>
-            client.rpc('runtut_plan_simrs_actual',{p_workspace:workspace,p_period:period})
-              .returns<Record<string,VisitActual>>().abortSignal(abort.signal)));
-          for (const result of queries) {
-            if (result.error) throw result.error;
-            Object.assign(automatic,result.data);
-          }
-        }
-        if (!abort.signal.aborted) setLoaded({targets,automatic});
-      } catch { if (!abort.signal.aborted) setError('Data analitik gagal dimuat. Coba lagi.'); }
+        const result = await client.rpc('runtut_analytics_catalog', { w: workspace })
+          .returns<Dataset[]>().abortSignal(abort.signal);
+        if (result.error) throw result.error;
+        if (!abort.signal.aborted) setCatalog(result.data ?? []);
+      } catch {
+        if (!abort.signal.aborted) setError('Daftar sumber data gagal dimuat.');
+      } finally {
+        if (!abort.signal.aborted) setCatalogLoading(false);
+      }
     })();
     return () => abort.abort();
-  },[client,workspace,view.start_month,view.end_month,refresh]);
+  }, [client, workspace]);
 
-  function choose(config: Config, id?: string) { setDraft(config); setView(config); setSavedId(id); setNotice(''); setSettingsError(''); }
-  function validate() {
-    if (!analyticsMonths(draft.start_month,draft.end_month).length) {
-      setSettingsError('Pilih maksimal 12 bulan dengan urutan periode yang benar.'); return false;
+  useEffect(() => {
+    const abort = new AbortController();
+    void (async () => {
+      try {
+        const result = await client.from('runtut_saved_analytics').select('id,name,configuration')
+          .eq('workspace_id', workspace).order('name').returns<Saved[]>().abortSignal(abort.signal);
+        if (result.error) throw result.error;
+        if (!abort.signal.aborted) setSaved(result.data ?? []);
+      } catch {
+        if (!abort.signal.aborted) setSavedError('Daftar analisis tersimpan gagal dimuat.');
+      }
+    })();
+    return () => abort.abort();
+  }, [client, workspace]);
+
+  useEffect(() => {
+    if (!request) return;
+    const abort = new AbortController();
+    void (async () => {
+      try {
+        const result = await client.rpc('runtut_analytics_query', {
+          w: workspace, dataset: request.dataset, dimension: request.dimension,
+          breakdown: request.breakdown, measure: request.measure, operation: request.operation,
+          from_date: request.from || null, to_date: request.to || null, contains_text: request.filter.trim(),
+        }).returns<Point[]>().abortSignal(abort.signal);
+        if (result.error) throw result.error;
+        const points = result.data ?? [];
+        if (!abort.signal.aborted) setReport({ config: request, points: points.slice(0, 500), capped: points.length > 500 });
+      } catch {
+        if (!abort.signal.aborted) setError('Analisis gagal dijalankan. Coba lagi dengan periode atau kelompok yang lebih sempit.');
+      } finally {
+        if (!abort.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => abort.abort();
+  }, [client, workspace, request]);
+
+  function run(config: Config) {
+    setError('');
+    setReport(undefined);
+    setLoading(true);
+    setRequest({ ...config });
+  }
+
+  function open(item: Saved) {
+    const config = item.configuration;
+    setSavedId(item.id);
+    setName(item.name);
+    setNotice('');
+    if (!config || !catalog.some(source => source.key === config.dataset)) {
+      setRequest(undefined);
+      setReport(undefined);
+      setLoading(false);
+      setDraft(initial);
+      setError(config ? 'Sumber data laporan ini tidak tersedia untuk akun ini.'
+        : 'Laporan ini memakai format Analitik lama. Pilih sumber dan jalankan analisis untuk memperbaruinya.');
+      return;
     }
-    return true;
+    setDraft(config);
+    run(config);
   }
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!validate() || !draft.name.trim() || busy) return;
-    setBusy(true); setSettingsError(''); setNotice('');
+
+  async function save() {
+    if (!report || !name.trim() || busy) return;
+    setBusy(true);
+    setSavedError('');
+    setNotice('');
     try {
-      const payload: Config = { name:draft.name.trim(),metric:draft.metric,grouping:draft.grouping,chart:draft.chart,
-        unit:draft.unit,start_month:draft.start_month,end_month:draft.end_month };
-      const table=client.from('runtut_saved_analytics');
-      const result = await (savedId ? table.update(payload).eq('workspace_id',workspace).eq('id',savedId)
-        : table.insert({...payload,workspace_id:workspace})).select('id').single();
-      if (result.error || !result.data) throw result.error;
-      setSavedId(result.data.id); setView(payload); setNotice('Analisis disimpan.'); reload(n=>n+1);
-    } catch { setSettingsError('Analisis gagal disimpan. Periksa izin dan coba lagi.'); }
-    finally { setBusy(false); }
+      const table = client.from('runtut_saved_analytics');
+      const payload = { name: name.trim(), configuration: report.config };
+      const mutation = savedId ? table.update(payload).eq('id', savedId).eq('workspace_id', workspace)
+        : table.insert({ ...payload, workspace_id: workspace });
+      const result = await mutation.select('id,name,configuration').single<Saved>();
+      if (result.error || !result.data) throw result.error ?? new Error('No saved row');
+      const item = result.data;
+      setSaved(items => [...items.filter(existing => existing.id !== item.id), item].sort((a, b) => a.name.localeCompare(b.name)));
+      setSavedId(item.id);
+      setNotice('Analisis tersimpan.');
+    } catch {
+      setSavedError('Analisis gagal disimpan.');
+    } finally {
+      setBusy(false);
+    }
   }
-  const points = loaded ? buildAnalyticsPoints(loaded,view) : [];
-  const minimum = Math.min(0,...points.map(point=>point.actual ?? 0));
-  const maximum = Math.max(1,...points.flatMap(point=>[point.target,point.actual ?? 0]));
-  const position = (value: number) => (value-minimum)/(maximum-minimum)*100;
-  const barStyle = (value: number) => ({
-    marginInlineStart: Math.min(position(value), position(0))+'%',
-    width: Math.abs(position(value)-position(0))+'%',
-  });
-  return <section className="space-y-4" aria-label="Analitik Manager">
-    <div className="flex flex-wrap gap-2">
-      <Button variant="secondary" onClick={() => choose(presets('volume'))}>Volume vs Target</Button>
-      <Button variant="secondary" onClick={() => choose(presets('revenue'))}>Pendapatan vs Target</Button>
-    </div>
-    <label className="grid max-w-md gap-1 text-sm">Analisis tersimpan
-      <select className={control} value={savedId ?? ''} onChange={e => {
-        const value=saved.find(item=>item.id===e.target.value);
-        if(value) choose(value,value.id); else choose(presets(view.metric));
-      }}><option value="">Analisis baru</option>{saved.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>
-    </label>
-    <details className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
-      <summary className="cursor-pointer font-semibold">Buat atau ubah analisis</summary>
-      <form className="analytics-form" onSubmit={save}>
-        <label>Nama analisis<input className={control} maxLength={100} required value={draft.name}
-          onChange={e=>setDraft({...draft,name:e.target.value})} /></label>
-        <label>Metrik<select className={control} value={draft.metric}
-          onChange={e=>setDraft({...draft,metric:e.target.value as Metric})}><option value="volume">Volume</option><option value="revenue">Pendapatan</option></select></label>
-        <label>Kelompokkan<select className={control} value={draft.grouping} onChange={e=>{
-          const grouping=e.target.value as Grouping; setDraft({...draft,grouping,chart:grouping!=='month'&&draft.chart==='line'?'bar':draft.chart});
-        }}><option value="month">Bulan</option><option value="unit">Unit</option><option value="service">Layanan</option></select></label>
-        <label>Tampilan<select className={control} value={draft.chart} onChange={e=>setDraft({...draft,chart:e.target.value as Chart})}>
-          <option value="table">Tabel</option><option value="bar">Grafik batang</option>{draft.grouping==='month'&&<option value="line">Grafik garis</option>}</select></label>
-        <label>Bulan awal<input className={control} type="month" required value={draft.start_month.slice(0,7)}
-          onChange={e=>setDraft({...draft,start_month:e.target.value+'-01'})} /></label>
-        <label>Bulan akhir<input className={control} type="month" required value={draft.end_month.slice(0,7)}
-          onChange={e=>setDraft({...draft,end_month:e.target.value+'-01'})} /></label>
-        <label>Unit<select className={control} value={draft.unit} onChange={e=>setDraft({...draft,unit:e.target.value})}>
-          <option value="">Semua unit</option>{planUnits.map(unit=><option key={unit}>{unit}</option>)}</select></label>
-        <div className="flex flex-wrap items-end gap-2">
-          <Button type="button" variant="secondary" onClick={() => { if(validate()){setView(draft);setSettingsError('');} }}>Pratinjau</Button>
-          <Button type="submit" disabled={busy}>{savedId ? 'Simpan perubahan' : 'Simpan analisis'}</Button>
-        </div>
-      </form>
-    </details>
-    {settingsError && <p role="alert" className="text-sm text-red-800">{settingsError}</p>}
-    {notice && <p role="status" className="text-sm">{notice}</p>}
-    <div className="space-y-3 rounded-xl border border-slate-200 p-3">
-      <h2 className="font-semibold">{view.name}</h2>
-      <p className="text-sm text-slate-600">Target alokasi aktif dibandingkan dengan aktual yang tersedia. Cakupan mengikuti akses akun.</p>
-      {error ? <p role="alert">{error} <button className={control} onClick={()=>reload(n=>n+1)}>Coba lagi</button></p>
-        : !loaded ? <p role="status">Memuat data analitik…</p>
-        : points.length === 0 ? <p>Belum ada target layanan aktif yang bisa ditampilkan.</p>
-        : <>
-          {view.chart !== 'table' && <p className="analytics-legend"><span>Aktual</span><span>Target</span></p>}
-          {view.chart === 'line' && <LineChart points={points} />}
-          {view.chart === 'bar' && <ul className="analytics-bars">{points.map(point => <li key={point.label}>
-            <strong>{point.label}</strong>
-            <div className="analytics-tracks" aria-hidden="true">
-              <div><i style={barStyle(point.actual??0)} /></div>
-              <div><i style={barStyle(point.target)} /></div>
-            </div>
-            <small>Aktual {format(view.metric,point.actual)} · Target {format(view.metric,point.target)}</small>
-          </li>)}</ul>}
-          <div className="analytics-table"><table>
-            <caption className="sr-only">Data {view.name}</caption>
-            <thead><tr><th>Kelompok</th><th>Aktual</th><th>Target</th><th>Cakupan aktual</th></tr></thead>
-            <tbody>{points.map(point=><tr key={point.label}><th scope="row">{point.label}</th>
-              <td>{format(view.metric,point.actual)}</td><td>{format(view.metric,point.target)}</td>
-              <td>{point.loaded} dari {point.total} target</td></tr>)}</tbody>
-          </table></div>
+
+  const change = (patch: Partial<Config>) => setDraft(current => ({ ...current, ...patch }));
+  const currentReport = report && JSON.stringify(report.config) === JSON.stringify(draft);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (draft.from && draft.to && draft.from > draft.to) {
+      setError('Tanggal akhir harus sama dengan atau setelah tanggal awal.');
+      return;
+    }
+    if (dataset) run(draft);
+  };
+
+  return <div className="analytics-workspace">
+    <section className="analytics-panel" aria-label="Analisis tersimpan">
+      <Select label="Analisis tersimpan" value={savedId ?? ''} options={[{ key: '', label: 'Analisis baru' }, ...saved.map(item => ({ key: item.id, label: item.name }))]}
+        onChange={id => {
+          const item = saved.find(savedItem => savedItem.id === id);
+          if (item) open(item);
+          else {
+            setSavedId(undefined); setName(''); setDraft(initial); setRequest(undefined);
+            setReport(undefined); setLoading(false); setError(''); setNotice('');
+          }
+        }} />
+      {savedError && <p role="alert">{savedError}</p>}
+    </section>
+
+    <form className="analytics-panel" onSubmit={submit}>
+      <div className="analytics-fields">
+        <Select label="Sumber data" value={draft.dataset} options={[{ key: '', label: catalogLoading ? 'Memuat sumber…' : 'Pilih sumber data' }, ...catalog]}
+          onChange={key => setDraft({ ...initial, dataset: key })} />
+        {dataset && <>
+          <Select label="Kelompokkan menurut" value={draft.dimension} options={[{ key: '', label: 'Semua data' }, ...dataset.dimensions]}
+            onChange={key => change({ dimension: key, filter: '', breakdown: draft.breakdown === key || !key ? '' : draft.breakdown, chart: draft.chart === 'line' && key !== 'month' ? 'table' : draft.chart })} />
+          {draft.dimension && <Select label="Rincian tambahan" value={draft.breakdown}
+            options={[{ key: '', label: 'Tanpa rincian' }, ...dataset.dimensions.filter(option => option.key !== draft.dimension)]}
+            onChange={key => change({ breakdown: key, chart: key && draft.chart === 'line' ? 'table' : draft.chart })} />}
+          <Select label="Ukuran" value={draft.measure} options={dataset.measures}
+            onChange={key => change({ measure: key, operation: key === 'count' ? 'count' : 'sum' })} />
+          {draft.measure !== 'count' && <Select label="Perhitungan" value={draft.operation} options={operations}
+            onChange={operation => change({ operation })} />}
+          <Select label="Tampilan" value={draft.chart} options={charts.filter(option => option.key !== 'line' || (draft.dimension === 'month' && !draft.breakdown))}
+            onChange={chart => change({ chart: chart as Chart })} />
+          {dataset.dated && <>
+            <label>Dari tanggal<input type="date" value={draft.from} onChange={e => change({ from: e.target.value })} /></label>
+            <label>Sampai tanggal<input type="date" value={draft.to} onChange={e => change({ to: e.target.value })} /></label>
+          </>}
+          {draft.dimension && <label>Filter kelompok<input value={draft.filter} maxLength={120} onChange={e => change({ filter: e.target.value })} /></label>}
         </>}
-    </div>
-  </section>;
+      </div>
+      {dataset && <Button type="submit" disabled={loading}>{loading ? 'Memuat…' : 'Jalankan analisis'}</Button>}
+      {error && <p role="alert">{error}</p>}
+    </form>
+
+    {report && <Results report={report} catalog={catalog} />}
+    {currentReport && <section className="analytics-panel analytics-save" aria-label="Simpan analisis">
+      <label>Nama analisis<input value={name} maxLength={100} onChange={e => { setName(e.target.value); setNotice(''); }} /></label>
+      <Button type="button" disabled={!name.trim() || busy} onClick={() => void save()}>{savedId ? 'Perbarui analisis' : 'Simpan analisis'}</Button>
+      {notice && <p role="status">{notice}</p>}
+    </section>}
+  </div>;
 }
