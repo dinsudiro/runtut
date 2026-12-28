@@ -148,8 +148,9 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
       {!rows && <button className={picControl} onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</button>}
     </div>}
     {!rows && !error && <p role="status">Memuat pengajuan…</p>}
-    {rows && <div className="space-y-4">
-      <h3 className="font-semibold">Klaim PIC Kunjungan</h3>
+    {rows && <div className="runtut-review-grid">
+      <section className="runtut-detail-panel space-y-3" aria-label="Klaim PIC Kunjungan">
+      <h3 className="font-semibold">Klaim PIC Kunjungan <span className="runtut-review-count">{rows.length}</span></h3>
       {rows.length === 0 ? <p className="text-sm">Belum ada klaim untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border">
         {rows.map((row) => <li key={row.id} className="space-y-2 p-3">
           <h4 className="break-words font-semibold">{!canManage && row.status === 'approved' && row.visit_id
@@ -161,7 +162,9 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
           {canReview ? reviewControls(row.id, row.requester_name, 'pic') : decisionStatus(row.status, row.reviewed_at)}
         </li>)}
       </ul>}
-      <h3 className="font-semibold">Pengajuan Teman UCC</h3>
+      </section>
+      <section className="runtut-detail-panel space-y-3" aria-label="Pengajuan Teman UCC">
+      <h3 className="font-semibold">Pengajuan Teman UCC <span className="runtut-review-count">{uccRows.length}</span></h3>
       {uccRows.length === 0 ? <p className="text-sm">Belum ada pengajuan untuk ditampilkan.</p> : <ul className="divide-y rounded-lg border">
         {uccRows.map((row) => <li key={row.id} className="space-y-2 p-3">
           <h4 className="break-words font-semibold">{row.affiliate_name}</h4>
@@ -175,6 +178,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
           {canReview ? reviewControls(row.id, row.affiliate_name, 'ucc') : decisionStatus(row.status, row.reviewed_at)}
         </li>)}
       </ul>}
+      </section>
     </div>}
   </section>;
 }

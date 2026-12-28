@@ -108,7 +108,7 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
       setError(e instanceof Error ? e.message : 'Gagal menyimpan. Muat ulang data jika ada perubahan dari pengguna lain.');
     } finally { setBusy(false); }
   }
-  return <section className="plan-detail space-y-3" aria-label="Detail target">
+  return <section id="plan-selected-detail" tabIndex={-1} className="plan-detail space-y-3" aria-label="Detail target">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-lg font-semibold">{row.title}</h3>
       <Button variant="ghost" type="button" onClick={onClose}>Tutup detail</Button>
@@ -340,6 +340,33 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
       </CardContent>
     </Card>}
     {notice && <p role="status" className="plan-notice">{notice}</p>}
+    {!manage && rows && group.length > 0 && <section className="space-y-3" aria-label="Ringkasan periode">
+      <div className="plan-summary">
+        <Card><CardContent><span>Target aktif</span><strong>{activeCount}</strong></CardContent></Card>
+        <Card><CardContent><span>Tercapai</span><strong>{activeCount - groupPending.length}</strong></CardContent></Card>
+        <Card><CardContent><span>Perlu tindak lanjut</span><strong>{groupPending.length}</strong></CardContent></Card>
+      </div>
+      {groupPending.length > 0 && <Card as="section" aria-label="Prioritas periode">
+        <CardHeader title="Perlu ditindaklanjuti" />
+        <CardContent>
+          <ul className="plan-priorities">
+            {groupPending.slice(0, 3).map(row => <li key={row.key}>
+              <button type="button" onClick={() => {
+                setLayout('list');
+                setSelected(row);
+                requestAnimationFrame(() => {
+                  const detail = document.getElementById('plan-selected-detail');
+                  detail?.focus({ preventScroll: true });
+                  detail?.scrollIntoView({ block: 'nearest' });
+                });
+              }}><span>{row.title}<small>{row.unit} · {rowOwner(row)}</small></span>
+                <Badge tone="warning">{currentStatus(row, simrs[row.key])}</Badge></button>
+            </li>)}
+          </ul>
+        </CardContent>
+      </Card>}
+    </section>}
+
     <div className="plan-viewbar">
       <nav className="plan-segments" aria-label="Tampilan target">
         {(['list','board'] as const).map(value => <button key={value} type="button"
