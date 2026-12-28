@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PicAccountSelect } from './PicAccounts';
+import PayerBulk from './PayerBulk';
 
 type PicReference = { name_key: string; pic_name: string | null; pic_user_id: string | null };
 const typeKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -137,6 +138,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
   }
 
   return <section className="space-y-5" aria-label="Setup Referensi">
+    {kind === 'payer' && <PayerBulk client={client} workspace={workspace} onSaved={() => setRefresh(value => value + 1)} />}
     <form className="space-y-3 rounded-lg border border-slate-200 p-3" onSubmit={save}>
       <h3 className="font-semibold">{editing ? 'Ubah ' + config.classification : 'Tambah referensi ' + config.label}</h3>
       <div className="grid gap-2 sm:grid-cols-2">
