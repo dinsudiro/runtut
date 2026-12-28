@@ -16,7 +16,7 @@ type SheetJS = {
   utils: { sheet_to_json(sheet: unknown, options: { header: 1; range: number; defval: null }): unknown[][] };
 };
 let engine: Promise<SheetJS> | undefined;
-function loadEngine() {
+export function loadEngine() {
   return engine ??= new Promise<SheetJS>((resolve, reject) => {
     const script = document.createElement('script');
     script.src = import.meta.env.BASE_URL + 'sheetjs-0.20.3.js';

@@ -1,0 +1,112 @@
+import { useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadEngine } from './workspaceWorkbook';
+import { picControl as control } from './PicAccounts';
+
+type Entry = { name: string; payer_type: string; pic: string };
+type Account = { id: string; name: string };
+type Outcome = { added: number; updated: number; skipped: number; pic: number };
+const key = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+const cell = (value: unknown) => String(value ?? '').trim();
+
+export function parsePayerSheet(sheets: unknown[][][]) {
+  for (const rows of sheets) {
+    const header = rows.findIndex(row => ['penjamin','tipe penjamin'].every(x => row.some(v => key(cell(v)) === x)));
+    if (header < 0) continue;
+    const columns = rows[header].map(v => key(cell(v)));
+    const names = columns.indexOf('penjamin'), types = columns.indexOf('tipe penjamin'), pics = columns.indexOf('pic utama');
+    const unique = new Map<string, Entry>();
+    let duplicates = 0;
+    rows.slice(header + 1).forEach((row, i) => {
+      if (!row.some(v => cell(v))) return;
+      const name = cell(row[names]), payer_type = cell(row[types]), pic = cell(row[pics]);
+      if (!name || !payer_type || name.length > 250 || payer_type.length > 120)
+        throw new Error('Nama atau tipe penjamin tidak valid pada baris ' + (header + i + 2) + '.');
+      const prior = unique.get(key(name));
+      if (prior && (key(prior.payer_type) !== key(payer_type) || key(prior.pic) !== key(pic)))
+        throw new Error('Penjamin muncul dengan tipe atau PIC berbeda: ' + name + '.');
+      if (prior) duplicates++;
+      else unique.set(key(name), { name, payer_type, pic });
+    });
+    if (!unique.size || unique.size > 2000) throw new Error('File harus berisi 1–2.000 penjamin unik.');
+    return { entries: [...unique.values()], duplicates };
+  }
+  throw new Error('Kolom Penjamin dan Tipe Penjamin tidak ditemukan.');
+}
+
+export default function PayerBulk({ client, workspace, onSaved }: {
+  client: SupabaseClient; workspace: string; onSaved: () => void;
+}) {
+  const [preview, setPreview] = useState<ReturnType<typeof parsePayerSheet>>();
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [applyPic, setApplyPic] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<Outcome>();
+  async function read(file: File) {
+    setBusy(true); setError(''); setPreview(undefined); setResult(undefined); setApplyPic(false);
+    try {
+      if (!/\.xlsx$/i.test(file.name) || file.size > 4 * 1024 * 1024) throw new Error('Pilih file .xlsx maksimal 4 MB.');
+      const parser = await loadEngine();
+      const workbook = parser.read(await file.arrayBuffer(), { type: 'array', cellFormula: false });
+      const draft = parsePayerSheet(Object.values(workbook.Sheets).map(sheet =>
+        parser.utils.sheet_to_json(sheet, { header: 1, range: 0, defval: null })));
+      const roster = await client.rpc('hospitalops_pic_members', { target_workspace: workspace }).returns<Account[]>();
+      setAccounts(roster.data ?? []); setPreview(draft);
+    } catch (e) { setError(e instanceof Error ? e.message : 'File gagal dibaca.'); }
+    finally { setBusy(false); }
+  }
+  const picGroups = new Map<string, Map<string, Account | undefined>>();
+  for (const entry of preview?.entries ?? []) {
+    if (!entry.pic || entry.pic === '-') continue;
+    const group = key(entry.payer_type);
+    const entries = picGroups.get(group) ?? new Map();
+    const choices = accounts.filter(account => key(account.name) === key(entry.pic));
+    entries.set(key(entry.pic), choices.length === 1 ? choices[0] : undefined);
+    picGroups.set(group, entries);
+  }
+  const matched = new Map([...picGroups].flatMap(([group, names]) => {
+    const account = names.size === 1 ? [...names.values()][0] : undefined;
+    return account ? [[group, account.id] as const] : [];
+  }));
+
+  async function save() {
+    if (!preview || busy) return;
+    setBusy(true); setError('');
+    try {
+      const applied = new Set<string>();
+      const entries = preview.entries.map(entry => {
+        const group = key(entry.payer_type);
+        const pic_id = applyPic && !applied.has(group) ? matched.get(group) : undefined;
+        if (pic_id) applied.add(group);
+        return { name: entry.name, payer_type: entry.payer_type, pic_id: pic_id ?? null };
+      });
+      const response = await client.rpc('runtut_import_payer_references', { w: workspace, entries }).returns<Outcome>();
+      if (response.error || !response.data) throw new Error();
+      setResult(response.data); setPreview(undefined); onSaved();
+    } catch { setError('Impor gagal. Periksa izin dan format file, lalu coba lagi.'); }
+    finally { setBusy(false); }
+  }
+  return <details className="space-y-3 rounded-lg border border-slate-200 p-3">
+    <summary className="cursor-pointer font-semibold">Impor Penjamin dari Excel</summary>
+    <label className="grid gap-1 text-sm">File Setup Referensi (.xlsx)
+      <input type="file" accept=".xlsx" disabled={busy} onChange={e => {
+        const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void read(file);
+      }} />
+    </label>
+    {preview && <div className="space-y-2 text-sm">
+      <p>{preview.entries.length} penjamin unik. {preview.duplicates} duplikat identik dilewati.</p>
+      <p>Impor menambah penjamin baru dan memperbarui tipe penjamin yang sudah ada.</p>
+      <ul className="max-h-40 space-y-1 overflow-auto rounded border p-2" aria-label="Pratinjau penjamin">
+        {preview.entries.map(row => <li key={key(row.name)}>{row.name} · {row.payer_type}{row.pic && row.pic !== '-' ? ' · ' + row.pic : ''}</li>)}
+      </ul>
+      {picGroups.size > 0 && <label className="flex items-start gap-2">
+        <input type="checkbox" checked={applyPic} disabled={busy || !matched.size} onChange={e => setApplyPic(e.target.checked)} />
+        Perbarui PIC Utama pada {matched.size} tipe dengan nama akun yang cocok. {picGroups.size - matched.size} tipe lainnya dilewati.
+      </label>}
+      <button className={control} type="button" disabled={busy} onClick={() => void save()}>{busy ? 'Menyimpan…' : 'Simpan impor'}</button>
+    </div>}
+    {result && <p role="status" className="text-sm">{result.added} penjamin baru, {result.updated} tipe diperbarui, {result.skipped} tanpa perubahan tipe. {result.pic} PIC per tipe diperbarui.</p>}
+    {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+  </details>;
+}
