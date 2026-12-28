@@ -6,22 +6,23 @@ import { Badge, type BadgeTone } from './components/affectui/badge-clean';
 import { Button } from './components/affectui/button-clean';
 import './workspace-plan.css';
 import WorkspaceSimrsRules from './WorkspaceSimrsRules';
-import { PicAccountSelect } from './PicAccounts';
+import { PicAccountSelect, type PlanPicProfile } from './PicAccounts';
 import { planUnits, readPlanWorkbook, type PlanKind, type PlanTarget } from './workspaceWorkbook';
 
 type Scope = { client: SupabaseClient; workspace: string; userId: string; canManage: boolean };
 type Actual = { volume: number; evidence: string; revision: number; updated_at: string };
 type SimrsActual = { mapped: boolean; rs_volume: number | null; rs_revenue: number | null; volume: number | null; revenue: number | null };
-type Target = PlanTarget & { runtut_plan_actuals: Actual | Actual[] | null };
+type Target = PlanTarget & { runtut_plan_actuals: Actual | Actual[] | null; pic_profile_id?: string | null };
 type Member = { id: string; name: string };
 export const workspaceTargetKinds: [PlanKind, string][] = [['service','Target Layanan'],['program','Proker Rutin'],['kpi','KPI Pendukung']];
 const nf = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const money = (x: number | null | undefined) => x == null ? '—' : 'Rp' + nf.format(x);
 const count = (x: number | null | undefined, percent = false) => x == null ? '—' : nf.format(percent ? x * 100 : x) + (percent ? '%' : '');
 const actualOf = (row: Target) => Array.isArray(row.runtut_plan_actuals) ? row.runtut_plan_actuals[0] : row.runtut_plan_actuals ?? undefined;
-const isActive = (row: Target) => row.active && !!row.pic_id;
+const hasPic = (row: Target) => Boolean(row.pic_id || row.pic_profile_id);
+const isActive = (row: Target) => row.active && hasPic(row);
 function currentStatus(row: Target, simrs?: SimrsActual) {
-  if (!row.pic_id) return 'PIC belum ditetapkan';
+  if (!hasPic(row)) return 'PIC belum ditetapkan';
   if (!isActive(row)) return 'Usulan';
   if (simrs?.mapped) {
     if (simrs.volume == null || simrs.revenue == null) return 'Aktual PIC belum teratribusi';
@@ -54,10 +55,10 @@ function Metric({ label, actual, target, format = count, showProgress = true, ta
   </div>;
 }
 
-function Detail({ client, workspace, row, userId, canManage, manage, onClose, onSaved, simrs, onRefreshSimrs }: Scope & {
-  row: Target; manage: boolean; onClose: () => void; onSaved: () => void; simrs?: SimrsActual; onRefreshSimrs: () => void;
+function Detail({ client, workspace, row, userId, canManage, manage, onClose, onSaved, simrs, onRefreshSimrs, profiles }: Scope & {
+  row: Target; manage: boolean; onClose: () => void; onSaved: () => void; simrs?: SimrsActual; onRefreshSimrs: () => void; profiles: PlanPicProfile[];
 }) {
-  const [pic, setPic] = useState(row.pic_id ?? '');
+  const [pic, setPic] = useState(row.pic_profile_id ? 'profile:' + row.pic_profile_id : row.pic_id ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const actual = actualOf(row);
@@ -88,9 +89,11 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
         const volume = numeric('volume');
         const revenue = numeric('finance');
         const active = fields.has('active');
-        if (active && (!pic || volume == null)) throw new Error('Pilih akun PIC dan isi target sebelum mengaktifkan.');
+        if (active && (!pic || volume == null)) throw new Error('Pilih PIC dan isi target sebelum mengaktifkan.');
         const result = await client.from('runtut_plan_targets').update({
-          pic_id: pic || null, active, volume: volume == null ? null : volume / (percent ? 100 : 1),
+          pic_id: pic.startsWith('profile:') ? null : pic || null,
+          pic_profile_id: pic.startsWith('profile:') ? pic.slice('profile:'.length) : null,
+          active, volume: volume == null ? null : volume / (percent ? 100 : 1),
           ...(row.kind === 'service' ? { revenue } : {}),
         }).eq('workspace_id', workspace).eq('key', row.key).select('key').single();
         if (result.error) throw result.error;
@@ -124,7 +127,7 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
     {editing && serviceLine >= 21 && serviceLine <= 41 && serviceLine !== 36 &&
       <WorkspaceSimrsRules client={client} workspace={workspace} line={serviceLine} onChange={onRefreshSimrs} />}
     {(editing || canRecord) && <form className="grid gap-3 border-t border-line pt-3" onSubmit={save}>
-      {editing && <PicAccountSelect client={client} workspace={workspace} value={pic} label="Akun PIC"
+      {editing && <PicAccountSelect client={client} workspace={workspace} value={pic} label="PIC target" profiles={profiles}
         disabled={busy} emptyLabel="Pilih akun PIC" onChange={setPic} />}
       <label className="rt-label">{editing ? 'Target ' : 'Aktual '}{row.kind === 'service' ? 'volume' : row.measure ?? 'proses'}
         <input name="volume" type="number" className="rt-input" step="any" min="0"
@@ -151,6 +154,7 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
 export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
   const { client, workspace, canManage, kind } = props;
   const [manage, setManage] = useState(false);
+  const [profiles, setProfiles] = useState<PlanPicProfile[]>([]);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const resultNotice = useRef<HTMLParagraphElement | null>(null);
   const [period, setPeriod] = useState('2027-01');
@@ -211,6 +215,10 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
       .eq('workspace_id', workspace).abortSignal(controller.signal)).then(result => {
       if (!controller.signal.aborted && result.data) setCoordinators(Object.fromEntries(result.data.map(row => [row.unit, row.user_id])));
     }).catch(() => {});
+    if (canManage) void Promise.resolve(client.rpc('runtut_plan_pic_profiles', { w: workspace })
+      .returns<PlanPicProfile[]>().abortSignal(controller.signal)).then(result => {
+        if (!controller.signal.aborted && result.data) setProfiles(result.data);
+      }).catch(() => {});
     void Promise.resolve(client.rpc('hospitalops_pic_members', { target_workspace: workspace })
       .returns<Member[]>().abortSignal(controller.signal)).then(result => {
       if (!controller.signal.aborted && result.data) setMemberNames(Object.fromEntries(result.data.map(person => [person.id, person.name])));
@@ -259,7 +267,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
     setSelected(opening ? row : null);
     if (opening) focusDetail();
   }
-  const details = (row: Target) => <Detail key={row.key} {...props} row={row} manage={manage} simrs={simrs[row.key]}
+  const details = (row: Target) => <Detail key={row.key} {...props} row={row} manage={manage} simrs={simrs[row.key]} profiles={profiles}
     onRefreshSimrs={() => reloadSimrs(n => n + 1)} onClose={() => {
       setSelected(null);
       requestAnimationFrame(() => detailTrigger.current?.focus());
@@ -276,7 +284,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
       : [actual?.volume, row.actual_finance];
   }
   function rowOwner(row: Target) {
-    return (row.pic_id && memberNames[row.pic_id]) || row.suggested_pic || '—';
+    return profiles.find(profile => profile.id === row.pic_profile_id)?.name || (row.pic_id && memberNames[row.pic_id]) || row.suggested_pic || '—';
   }
   function card(row: Target) {
     const automatic = simrs[row.key];
@@ -299,7 +307,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
           </>}
         </div>
         <div className="plan-card-footer">
-          <div><span>{row.pic_id ? 'PIC' : row.suggested_pic ? 'PIC usulan' : 'PIC'}</span> <strong>{rowOwner(row)}</strong>
+          <div><span>{hasPic(row) ? 'PIC' : row.suggested_pic ? 'PIC usulan' : 'PIC'}</span> <strong>{rowOwner(row)}</strong>
             {row.kind === 'service' && <span className="plan-source">{automatic?.mapped ? 'SIMRS terhubung' : 'Pemetaan SIMRS belum ada'}</span>}</div>
           <Button variant="secondary" size="sm" aria-expanded={open} aria-label={(open ? 'Tutup detail ' : 'Detail ') + row.title}
             onClick={event => toggleDetail(row, event.currentTarget)}>{open ? 'Tutup' : 'Detail'}</Button>

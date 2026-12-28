@@ -7,9 +7,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 type Scope = { client: SupabaseClient; workspace: string };
 type Member = { id: string; name: string };
 
-export function PicAccountSelect({ client, workspace, value, legacyName, label, disabled, emptyLabel, onChange }: Scope & {
+export type PlanPicProfile = { id: string; name: string; user_id: string | null };
+
+export function PicAccountSelect({ client, workspace, value, legacyName, label, disabled, emptyLabel, onChange, profiles = [] }: Scope & {
   value: string; legacyName?: string | null; label: string; disabled?: boolean;
-  emptyLabel: string; onChange: (value: string) => void;
+  profiles?: PlanPicProfile[]; emptyLabel: string; onChange: (value: string) => void;
 }) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState(false);
@@ -28,15 +30,19 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
     })();
     return () => abort.abort();
   }, [client, workspace, attempt]);
+  const profileOptions = profiles.filter(p => !p.user_id || value === 'profile:' + p.id);
   return <div className="space-y-1">
     <label className="rt-label">{label}
       <select className="rt-input mt-1 block w-full" value={value}
         disabled={disabled || !members} onChange={(event) => onChange(event.target.value)}>
         <option value="">{emptyLabel}</option>
         {legacyName && <option value="legacy">{legacyName} · Belum tertaut ke akun</option>}
-        {value && value !== 'legacy' && !members?.some((m) => m.id === value) &&
+        {value && value !== 'legacy' && !members?.some((m) => m.id === value) && !profileOptions.some(p => 'profile:' + p.id === value) &&
           <option value={value}>Akun PIC tersimpan</option>}
         {members?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        {profileOptions.map(p => <option key={p.id} value={'profile:' + p.id}>
+          {p.name}{p.user_id ? '' : ' · Belum terhubung'}
+        </option>)}
       </select>
     </label>
     {error && <Button type="button" variant="ghost" onClick={() => retry((n) => n + 1)}>Muat ulang akun PIC</Button>}

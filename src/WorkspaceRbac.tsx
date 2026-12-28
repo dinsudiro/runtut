@@ -15,6 +15,7 @@ type Feature = typeof features[number][0];
 type Rules = Record<Feature, boolean>;
 export type WorkspaceAccess = { role: Role; admin: boolean; features: Rules };
 type Account = { id: string; name: string; account_role: Role };
+type TeamProfile = { id: string; name: string; role: Role; email: string | null; user_id: string | null };
 type PendingAccount = { email: string; name: string; role: Role };
 type Rule = { account_role: Role; feature: Feature; allowed: boolean };
 const defaultAllowed = (role: Role, feature: Feature) =>
@@ -23,12 +24,13 @@ const defaultAllowed = (role: Role, feature: Feature) =>
 export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
   client: SupabaseClient; workspace: string; userId: string; onChange: () => void;
 }) {
-  const [data, setData] = useState<{ accounts: Account[]; rules: Rule[]; pendingAccounts: PendingAccount[] }>();
+  const [data, setData] = useState<{ accounts: Account[]; rules: Rule[]; pendingAccounts: PendingAccount[]; profiles: TeamProfile[] }>();
   const [role, setRole] = useState<Role>('director');
   const [account, setAccount] = useState('');
   const [accountRole, setAccountRole] = useState<Role>('staff');
   const [edit, setEdit] = useState<Partial<Rules>>({});
   const [attempt, retry] = useState(0);
+  const [linking, setLinking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -37,37 +39,44 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
     const abort = new AbortController();
     void (async () => {
       try {
-        const [accounts, rules, pendingAccounts] = await Promise.all([
+        const [accounts, rules, pendingAccounts, profiles] = await Promise.all([
           client.rpc('runtut_rbac_accounts', { w: workspace }).returns<Account[]>().abortSignal(abort.signal),
           client.from('runtut_feature_rules').select('account_role,feature,allowed').eq('workspace_id', workspace).returns<Rule[]>().abortSignal(abort.signal),
           client.rpc('runtut_pending_team_members', { w: workspace }).returns<PendingAccount[]>().abortSignal(abort.signal),
+          client.rpc('runtut_team_profiles', { w: workspace }).returns<TeamProfile[]>().abortSignal(abort.signal),
         ]);
         if (abort.signal.aborted) return;
-        if (accounts.error || rules.error || pendingAccounts.error) throw new Error();
-        setData({ accounts: accounts.data ?? [], rules: rules.data ?? [], pendingAccounts: pendingAccounts.data ?? [] });
+        if (accounts.error || rules.error || pendingAccounts.error || profiles.error) throw new Error();
+        setData({ accounts: accounts.data ?? [], rules: rules.data ?? [], pendingAccounts: pendingAccounts.data ?? [], profiles: profiles.data ?? [] });
       } catch { if (!abort.signal.aborted) setError('Gagal memuat pengaturan akses workspace.'); }
     })();
     return () => abort.abort();
   }, [client, workspace, userId, attempt]);
 
-  async function addMember(event: FormEvent<HTMLFormElement>) {
+  async function saveProfile(event: FormEvent<HTMLFormElement>, profile: string | null = null) {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
+    const email = String(fields.get('email') ?? '').trim();
     setBusy(true); setMessage(''); setError('');
     try {
-      const result = await client.rpc('runtut_invite_team_member', {
-        w: workspace, member_email: String(fields.get('email') ?? '').trim(),
-        member_name: String(fields.get('name') ?? '').trim(), member_role: fields.get('role'),
-      }).returns<boolean>();
-      if (result.error) throw result.error;
-      if (result.data === true) {
-        form.reset();
-        retry(n => n + 1);
-        setMessage('Anggota ditambahkan ke daftar. Akses aktif saat anggota masuk dengan email yang sudah terverifikasi.');
-      } else setMessage('Email ini sudah menjadi anggota workspace. Ubah jenis akunnya di bagian Jenis akun.');
+      const result = await client.rpc('runtut_save_team_profile', {
+        w: workspace, profile, member_email: email || null,
+        member_name: fields.get('name'), member_role: fields.get('role'),
+      });
+      if (result.error) {
+        setError(result.error.code === 'PT409' || result.error.code === '22023'
+          ? result.error.message : 'Profil gagal disimpan. Periksa isian dan coba lagi.');
+        return;
+      }
+      form.reset();
+      setLinking(null);
+      retry(n => n + 1);
+      setMessage(email ? 'Email disimpan. Jika belum menjadi anggota, pemilik email perlu masuk setelah verifikasi.'
+        : 'Profil anggota ditambahkan dan bisa dipilih sebagai PIC.');
     } catch {
-      setError('Gagal menambahkan anggota. Periksa nama dan email, lalu coba lagi.');
+      setError('Profil gagal disimpan. Coba lagi.');
     } finally { setBusy(false); }
   }
 
@@ -98,12 +107,12 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
     <p className="rt-notice">Izin fitur menambah batas pada hak akses workspace, cakupan unit koordinator, dan penugasan PIC. Impor SIMRS, Setup Referensi, dan pengelolaan RBAC mengikuti akses admin workspace yang berlaku.</p>
     <section className="rt-card space-y-3">
       <h2 className="font-semibold">Tambah anggota</h2>
-      <form className="grid gap-3 sm:grid-cols-2" onSubmit={e => void addMember(e)}>
+      <form className="grid gap-3 sm:grid-cols-2" onSubmit={e => void saveProfile(e)}>
         <label className="rt-label">Nama anggota
           <input className="rt-input" name="name" maxLength={160} disabled={busy} required />
         </label>
-        <label className="rt-label">Email anggota
-          <input className="rt-input" name="email" type="email" maxLength={254} disabled={busy} required />
+        <label className="rt-label">Email anggota (opsional)
+          <input className="rt-input" name="email" type="email" maxLength={254} disabled={busy} />
         </label>
         <label className="rt-label">Jenis akun
           <select className="rt-input" name="role" defaultValue="staff" disabled={busy}>
@@ -112,10 +121,32 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
         </label>
         <Button className="self-end justify-self-start" type="submit" disabled={busy}>Tambah anggota</Button>
       </form>
-      <p className="text-sm text-muted">Anggota baru mendaftar sendiri dengan email yang dicatat. Akses aktif setelah email terverifikasi dan anggota masuk.</p>
-      {data.pendingAccounts.length > 0 && <div className="space-y-2 border-t border-line pt-3">
+      <p className="text-sm text-muted">Profil bisa dipilih sebagai PIC tanpa email. Hubungkan email agar anggota bisa mengakses workspace setelah verifikasi dan masuk.</p>
+      {data.profiles.length > 0 && <ul className="divide-y divide-line" aria-label="Profil anggota">
+        {data.profiles.map(item => <li key={item.id} className="space-y-2 py-3">
+          <div className="rt-toolbar">
+            <div className="rt-grow break-words">
+              <strong>{item.name}</strong>
+              <p className="text-muted">{roles.find(([id]) => id === item.role)?.[1]} · {
+                item.user_id ? 'Akun terhubung' : item.email ? 'Menunggu anggota masuk' : 'Belum punya akun'
+              }</p>
+              {item.email && <p className="text-muted">{item.email}</p>}
+            </div>
+            {!item.user_id && linking !== item.id && <Button type="button" variant="secondary" disabled={busy}
+              onClick={() => { setLinking(item.id); setError(''); }}>{item.email ? 'Ubah email' : 'Hubungkan akun'}</Button>}
+          </div>
+          {linking === item.id && <form className="rt-toolbar" onSubmit={event => void saveProfile(event,item.id)}>
+            <label className="rt-label rt-grow">Email untuk {item.name}
+              <input className="rt-input" name="email" type="email" defaultValue={item.email ?? ''} maxLength={254} disabled={busy} required autoFocus />
+            </label>
+            <Button type="submit" loading={busy} disabled={busy}>Simpan email</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setLinking(null)}>Batal</Button>
+          </form>}
+        </li>)}
+      </ul>}
+      {data.pendingAccounts.some(item => !data.profiles.some(profile => profile.email === item.email)) && <div className="space-y-2 border-t border-line pt-3">
         <h3 className="text-sm font-semibold">Menunggu anggota masuk</h3>
-        <ul className="space-y-2 text-sm">{data.pendingAccounts.map(item => <li key={item.email} className="break-words">
+        <ul className="space-y-2 text-sm">{data.pendingAccounts.filter(item => !data.profiles.some(profile => profile.email === item.email)).map(item => <li key={item.email} className="break-words">
           <strong>{item.name}</strong> · {item.email} · {roles.find(([id]) => id === item.role)?.[1]}
         </li>)}</ul>
       </div>}
