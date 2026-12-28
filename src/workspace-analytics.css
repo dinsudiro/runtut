@@ -24,3 +24,9 @@
 .analytics-pivot :is(th, td) { min-width: 6rem; }
 .analytics-pivot :is(th, td):not(:first-child) { text-align: right; }
 .analytics-pivot th:first-child { position: sticky; left: 0; max-width: min(10rem, 38vw); white-space: normal; overflow-wrap: anywhere; }
+.analytics-options { display: flex; flex-wrap: wrap; gap: .5rem 1rem; min-width: 0; }
+.analytics-options legend { margin-bottom: .35rem; font-size: .875rem; font-weight: 650; }
+.analytics-options label { display: flex; align-items: center; }
+.analytics-options input { width: 1rem; height: 1rem; }
+.analytics-pivot-total { background: #eff6ff; font-weight: 600; }
+.analytics-pivot small { color: #475569; font-weight: 400; }

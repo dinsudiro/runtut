@@ -9,13 +9,17 @@ type Option = { key: string; label: string };
 type Measure = Option & { money: boolean };
 type Dataset = Option & { dated: boolean; dimensions: Option[]; measures: Measure[] };
 type Chart = 'table' | 'pivot' | 'bar' | 'line';
+type Calculation = 'count' | 'sum' | 'avg' | 'min' | 'max';
+const calculationLabels = { count: 'Jumlah', sum: 'Total', avg: 'Rata-rata', min: 'Minimum', max: 'Maksimum' };
 type Config = {
+  calculations?: Calculation[]; rowTotals?: boolean; columnTotals?: boolean; grandTotal?: boolean;
   dataset: string; dimension: string; breakdown: string; measure: string;
   operation: string; from: string; to: string; filter: string; chart: Chart;
 };
 type Saved = { id: string; name: string; configuration: Config | null };
 type Point = { label: string; series: string | null; value: number | null };
-type Report = { config: Config; points: Point[]; capped: boolean };
+type PivotPoint = Record<Calculation, number | null> & { label: string | null; series: string | null };
+type Report = { pivot?: PivotPoint[]; config: Config; points: Point[]; capped: boolean };
 const initial: Config = {
   dataset: '', dimension: '', breakdown: '', measure: 'count', operation: 'count',
   from: '', to: '', filter: '', chart: 'table',
@@ -62,27 +66,58 @@ function Trend({ points, format }: { points: Point[]; format: (value: number | n
   </svg></div>;
 }
 
-function Pivot({ points, rowLabel, columnLabel, format }: {
-  points: Point[]; rowLabel: string; columnLabel: string; format: (value: number | null) => string;
+function pivotCalculations(config: Config): Calculation[] {
+  if (config.measure === 'count') return ['count'];
+  return config.calculations ?? [config.operation as Calculation];
+}
+
+function Pivot({ points, rowLabel, columnLabel, config, currency }: {
+  points: PivotPoint[]; rowLabel: string; columnLabel: string; config: Config; currency: boolean;
 }) {
-  const columns = new Set<string>();
-  const rows = new Map<string, Map<string, number | null>>();
+  const calculations = pivotCalculations(config);
+  const rows = new Map<string, Map<string, PivotPoint>>();
+  const rowTotals = new Map<string, PivotPoint>();
+  const columnTotals = new Map<string, PivotPoint>();
+  let grandTotal: PivotPoint | undefined;
   for (const point of points) {
-    if (point.series === null) continue;
-    columns.add(point.series);
-    const cells = rows.get(point.label) ?? new Map<string, number | null>();
-    cells.set(point.series, point.value);
-    rows.set(point.label, cells);
+    if (point.label === null && point.series === null) grandTotal = point;
+    else if (point.label === null) columnTotals.set(point.series!, point);
+    else if (point.series === null) rowTotals.set(point.label, point);
+    else {
+      const cells = rows.get(point.label) ?? new Map<string, PivotPoint>();
+      cells.set(point.series, point);
+      rows.set(point.label, cells);
+    }
   }
-  const headings = [...columns].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+  const headings = [...columnTotals.keys()].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+  const showRows = config.rowTotals !== false;
+  const showColumns = config.columnTotals !== false;
+  const showGrand = config.grandTotal !== false;
+  const summaryColumn = showRows || showGrand;
+  const cell = (key: string, point?: PivotPoint, summary = false, label?: string) =>
+    <td key={key} className={summary ? 'analytics-pivot-total' : undefined}>
+      {label && <div>{label}</div>}
+      {calculations.map(calc => {
+        const value = point?.[calc];
+        return <div key={calc}>{calculations.length > 1 && <small>{calculationLabels[calc]} </small>}
+          {value == null ? '—' : (currency && calc !== 'count' ? money : number).format(value)}</div>;
+      })}
+    </td>;
   return <div className="analytics-scroll" tabIndex={0} role="region" aria-label="Tabel pivot">
     <table className="analytics-pivot">
-      <caption>Baris: {rowLabel} · Kolom: {columnLabel}</caption>
-      <thead><tr><th scope="col">{rowLabel}</th>{headings.map(heading => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
+      <caption>Baris: {rowLabel} · Kolom: {columnLabel} · {calculations.map(calc => calculationLabels[calc]).join(', ')}</caption>
+      <thead><tr><th scope="col">{rowLabel}</th>{headings.map(heading => <th scope="col" key={heading}>{heading}</th>)}
+        {summaryColumn && <th scope="col">Ringkasan baris</th>}</tr></thead>
       <tbody>{[...rows].map(([label, cells]) => <tr key={label}>
         <th scope="row">{label}</th>
-        {headings.map(heading => <td key={heading}>{format(cells.get(heading) ?? null)}</td>)}
+        {headings.map(heading => cell('column:' + heading, cells.get(heading)))}
+        {summaryColumn && (showRows ? cell('summary', rowTotals.get(label), true) : <td />)}
       </tr>)}</tbody>
+      {(showColumns || showGrand) && <tfoot><tr>
+        <th scope="row">{showColumns ? 'Ringkasan kolom' : 'Grand total'}</th>
+        {headings.map(heading => showColumns ? cell('column:' + heading, columnTotals.get(heading), true) : <td key={heading} />)}
+        {summaryColumn && (showGrand ? cell('summary', grandTotal, true, showColumns ? 'Grand total' : undefined) : <td />)}
+      </tr></tfoot>}
     </table>
   </div>;
 }
@@ -99,9 +134,9 @@ function Results({ report, catalog }: { report: Report; catalog: Dataset[] }) {
   return <section className="analytics-panel" aria-label="Hasil analisis">
     <h2>{dataset?.label} · {measure?.label}</h2>
     {report.capped && config.chart !== 'pivot' && <p role="status">Menampilkan 500 kelompok pertama. Persempit filter untuk melihat kelompok lain.</p>}
-    {points.length === 0 ? <p>Belum ada data untuk pilihan ini.</p> : config.chart === 'pivot' ?
+    {(config.chart === 'pivot' ? (report.pivot?.length ?? 0) <= 1 : points.length === 0) ? <p>Belum ada data untuk pilihan ini.</p> : config.chart === 'pivot' ?
       (report.capped ? <p role="status">Pivot melebihi 500 kombinasi baris dan kolom. Persempit periode atau filter kelompok.</p>
-        : <Pivot points={points} rowLabel={rowLabel} columnLabel={columnLabel} format={format} />) : <>
+        : <Pivot points={report.pivot ?? []} rowLabel={rowLabel} columnLabel={columnLabel} config={config} currency={measure?.money ?? false} />) : <>
       {config.chart === 'line' && <Trend points={points} format={format} />}
       <div className="analytics-scroll">
         <table>
@@ -182,12 +217,19 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
       try {
         const result = await client.rpc('runtut_analytics_query', {
           w: workspace, dataset: request.dataset, dimension: request.dimension,
-          breakdown: request.breakdown, measure: request.measure, operation: request.operation,
+          breakdown: request.breakdown, measure: request.measure, operation: request.chart === 'pivot' ? 'pivot' : request.operation,
           from_date: request.from || null, to_date: request.to || null, contains_text: request.filter.trim(),
-        }).returns<Point[]>().abortSignal(abort.signal);
+        }).returns<Point[] | PivotPoint[]>().abortSignal(abort.signal);
         if (result.error) throw result.error;
-        const points = result.data ?? [];
-        if (!abort.signal.aborted) setReport({ config: request, points: points.slice(0, 500), capped: points.length > 500 });
+        if (abort.signal.aborted) return;
+        if (request.chart === 'pivot') {
+          const pivot = (result.data ?? []) as PivotPoint[];
+          setReport({ config: request, points: [], pivot,
+            capped: pivot.filter(point => point.label !== null && point.series !== null).length > 500 });
+        } else {
+          const points = (result.data ?? []) as Point[];
+          setReport({ config: request, points: points.slice(0, 500), capped: points.length > 500 });
+        }
       } catch {
         if (!abort.signal.aborted) setError('Analisis gagal dijalankan. Coba lagi dengan periode atau kelompok yang lebih sempit.');
       } finally {
@@ -290,8 +332,8 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
             options={[{ key: '', label: draft.chart === 'pivot' ? 'Pilih dimensi kolom' : 'Tanpa rincian' }, ...dataset.dimensions.filter(option => option.key !== draft.dimension)]}
             onChange={key => change({ breakdown: key, chart: key && draft.chart === 'line' ? 'table' : draft.chart })} />}
           <Select label="Ukuran" value={draft.measure} options={dataset.measures}
-            onChange={key => change({ measure: key, operation: key === 'count' ? 'count' : 'sum' })} />
-          {draft.measure !== 'count' && <Select label="Perhitungan" value={draft.operation} options={operations}
+            onChange={key => change({ measure: key, operation: key === 'count' ? 'count' : 'sum', calculations: undefined })} />
+          {draft.chart !== 'pivot' && draft.measure !== 'count' && <Select label="Perhitungan" value={draft.operation} options={operations}
             onChange={operation => change({ operation })} />}
           {dataset.dated && <>
             <label>Dari tanggal<input type="date" value={draft.from} onChange={e => change({ from: e.target.value })} /></label>
@@ -300,6 +342,24 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
           {draft.dimension && <label>Filter kelompok<input value={draft.filter} maxLength={120} onChange={e => change({ filter: e.target.value })} /></label>}
         </>}
       </div>
+      {dataset && draft.chart === 'pivot' && <>
+        {draft.measure !== 'count' && <fieldset className="analytics-options">
+          <legend>Perhitungan</legend>
+          {(['count', 'sum', 'avg', 'min', 'max'] as const).map(calc => {
+            const selected = pivotCalculations(draft);
+            return <label key={calc}><input type="checkbox" checked={selected.includes(calc)}
+              disabled={selected.length === 1 && selected.includes(calc)}
+              onChange={e => change({ calculations: e.target.checked ? [...selected, calc] : selected.filter(item => item !== calc) })} />
+              {calculationLabels[calc]}</label>;
+          })}
+        </fieldset>}
+        <fieldset className="analytics-options">
+          <legend>Ringkasan pivot</legend>
+          {([['rowTotals', 'Total per baris'], ['columnTotals', 'Total per kolom'], ['grandTotal', 'Grand total']] as const).map(([key, label]) =>
+            <label key={key}><input type="checkbox" checked={draft[key] !== false}
+              onChange={e => change({ [key]: e.target.checked })} />{label}</label>)}
+        </fieldset>
+      </>}
       {dataset && <Button type="submit" disabled={loading}>{loading ? 'Memuat…' : 'Jalankan analisis'}</Button>}
       {error && <p role="alert">{error}</p>}
     </form>
