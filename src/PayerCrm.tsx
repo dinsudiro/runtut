@@ -1,6 +1,8 @@
+import { Badge, type BadgeTone } from './components/affectui/badge-clean';
+import LoadingRows from './components/LoadingRows';
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { picControl as control } from './PicAccounts';
 
 type Payer = { payer_key: string; payer_name: string; payer_type: string; pic_name: string | null; total_contribution?: number | null };
 type PortfolioRow = Payer & { follow_up: string | null; due_on: string | null; ends_on: string | null };
@@ -9,7 +11,12 @@ type FollowUp = { id: string; follow_up: string; due_on: string; completed_at: s
 type Contract = { id: string; kind: string; number: string; starts_on: string; ends_on: string; notes: string | null; status: string };
 type Profile = Payer & { contact: string | null; channel: string | null; activity: Activity[]; followups: FollowUp[]; contracts: Contract[] };
 type Scope = { client: SupabaseClient; workspace: string };
-const field = control + ' mt-1 block w-full';
+const crmStatusTone: Record<string, BadgeTone> = {
+  Aktif: 'success', Selesai: 'success', Terjadwal: 'info',
+  'Lewat jatuh tempo': 'danger', Berakhir: 'danger',
+};
+
+const field = 'rt-input mt-1 block w-full';
 const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' });
 const displayDate = (value: string) => date.format(new Date(value));
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());
@@ -48,13 +55,13 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
     <form className="flex flex-wrap gap-2" onSubmit={(event) => {
       event.preventDefault(); setPage(0); setSearch(query.trim()); setAttempt((value) => value + 1);
     }}>
-      <input className={control + ' min-w-0 flex-1'} type="search" value={query} maxLength={160}
+      <input className="rt-input min-w-0 flex-1" type="search" value={query} maxLength={160}
         aria-label="Cari nama atau tipe penjamin" placeholder="Cari nama atau tipe penjamin"
         onChange={(event) => setQuery(event.target.value)} />
-      <button className={control}>Cari</button>
+      <Button variant="secondary" type="submit">Cari</Button>
     </form>
-    {error && <button className={control} onClick={() => setAttempt((value) => value + 1)}>Gagal memuat. Coba lagi</button>}
-    {!rows && !error && <p role="status">Memuat portofolio…</p>}
+    {error && <Button variant="secondary" type="button" onClick={() => setAttempt((value) => value + 1)}>Gagal memuat. Coba lagi</Button>}
+    {!rows && !error && <LoadingRows label="Memuat portofolio…" />}
     {rows?.length === 0 && <p className="text-sm">Belum ada penjamin yang cocok di portofolio ini.</p>}
     {rows && rows.length > 0 && <ul className="divide-y rounded-lg border border-line divide-line">
       {rows.slice(0, pageSize).map((row) => <li key={row.payer_key}>
@@ -70,12 +77,12 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
       </li>)}
     </ul>}
     {(page > 0 || (rows?.length ?? 0) > pageSize) && <nav className="flex gap-2" aria-label="Halaman portofolio">
-      <button className={control} disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
-      <button className={control} disabled={(rows?.length ?? 0) <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</button>
+      <Button variant="secondary" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
+      <Button variant="secondary" type="button" disabled={(rows?.length ?? 0) <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</Button>
     </nav>}
     </section>
     {selected && <div className="runtut-detail-panel">
-      <button type="button" className={control + ' mb-3'} onClick={() => onSelect(null)}>Kembali ke portofolio</button>
+      <Button type="button" variant="ghost" className="mb-3" onClick={() => onSelect(null)}>Kembali ke portofolio</Button>
       <PayerProfile key={selected} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} />
     </div>}
   </div>;
@@ -128,8 +135,8 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
   }
 
   if (!profile) return error
-    ? <button className={control} onClick={() => { setError(''); setRefresh((value) => value + 1); }}>Profil gagal dimuat. Coba lagi</button>
-    : <p role="status">Memuat profil…</p>;
+    ? <Button variant="secondary" type="button" onClick={() => { setError(''); setRefresh((value) => value + 1); }}>Profil gagal dimuat. Coba lagi</Button>
+    : <LoadingRows label="Memuat profil…" />;
 
   return <section className="space-y-4" aria-label={profile.payer_name}>
     <header>
@@ -141,27 +148,27 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
       </p>}
     </header>
     {message && <p role="status">{message}</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
     {tab === 'Profil Mitra' && <form className="space-y-3" onSubmit={(event) => submit(event, 'profile')}>
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div><dt className="text-muted">Nama SIMRS</dt><dd className="break-words">{profile.payer_name}</dd></div>
         <div><dt className="text-muted">Tipe Penjamin</dt><dd>{profile.payer_type}</dd></div>
         <div><dt className="text-muted">PIC Utama</dt><dd>{profile.pic_name ?? '—'}</dd></div>
       </dl>
-      <label className="block text-sm">Nama kontak<input className={field} name="contact" defaultValue={profile.contact ?? ''} maxLength={160} /></label>
-      <label className="block text-sm">Telepon atau email<input className={field} name="channel" defaultValue={profile.channel ?? ''} maxLength={160} /></label>
-      <button className={control} disabled={busy}>Simpan kontak</button>
+      <label className="rt-label">Nama kontak<input className={field} name="contact" defaultValue={profile.contact ?? ''} maxLength={160} /></label>
+      <label className="rt-label">Telepon atau email<input className={field} name="channel" defaultValue={profile.channel ?? ''} maxLength={160} /></label>
+      <Button variant="primary" type="submit" loading={busy} disabled={busy}>Simpan kontak</Button>
     </form>}
     {tab === 'Jejak Relasi' && <div className="space-y-4">
       <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'activity')}>
-        <label className="block text-sm">Jenis interaksi<select className={field} name="kind">
+        <label className="rt-label">Jenis interaksi<select className={field} name="kind">
           {['Telepon', 'WhatsApp', 'Kunjungan', 'Rapat', 'Email'].map((kind) => <option key={kind}>{kind}</option>)}
         </select></label>
-        <label className="block text-sm">Tanggal interaksi<input className={field} type="date" name="occurred_on" defaultValue={today()} required /></label>
-        <label className="block text-sm">Hasil interaksi<textarea className={field} name="summary" required maxLength={2000} /></label>
-        <label className="block text-sm">Tindak lanjut<input className={field} name="follow_up" maxLength={500} /></label>
-        <label className="block text-sm">Jatuh tempo<input className={field} type="date" name="due_on" /></label>
-        <button className={control} disabled={busy}>Catat interaksi</button>
+        <label className="rt-label">Tanggal interaksi<input className={field} type="date" name="occurred_on" defaultValue={today()} required /></label>
+        <label className="rt-label">Hasil interaksi<textarea className={field} name="summary" required maxLength={2000} /></label>
+        <label className="rt-label">Tindak lanjut<input className={field} name="follow_up" maxLength={500} /></label>
+        <label className="rt-label">Jatuh tempo<input className={field} type="date" name="due_on" /></label>
+        <Button variant="primary" type="submit" loading={busy} disabled={busy}>Catat interaksi</Button>
       </form>
       {profile.activity.length === 0 && <p className="text-sm">Belum ada interaksi.</p>}
       <ul className="space-y-2">{profile.activity.map((item) => <li key={item.id} className="rounded-lg border p-3 text-sm border-line">
@@ -171,29 +178,33 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
       </li>)}</ul>
     </div>}
     {tab === 'Agenda Follow-up' && <div className="space-y-3">
-      <button className={control} onClick={() => onTabChange('Jejak Relasi')}>Catat interaksi dan follow-up</button>
+      <Button variant="secondary" type="button" onClick={() => onTabChange('Jejak Relasi')}>Catat interaksi dan follow-up</Button>
       {profile.followups.length === 0 && <p className="text-sm">Belum ada tindak lanjut.</p>}
       <ul className="space-y-2">{profile.followups.map((item) => <li key={item.id} className="space-y-2 rounded-lg border p-3 text-sm border-line">
         <p className="break-words font-semibold">{item.follow_up}</p>
-        <p>{displayDate(item.due_on)} · {item.completed_at ? 'Selesai' : item.due_on < today() ? 'Lewat jatuh tempo' : 'Terjadwal'}</p>
-        {!item.completed_at && <button className={control} disabled={busy} onClick={() => void save('complete', { id: item.id })}>Tandai selesai</button>}
+        <p>{displayDate(item.due_on)}</p>
+        <Badge size="md" dot tone={item.completed_at ? 'success' : item.due_on < today() ? 'danger' : 'info'}>
+          {item.completed_at ? 'Selesai' : item.due_on < today() ? 'Lewat jatuh tempo' : 'Terjadwal'}
+        </Badge>
+        {!item.completed_at && <Button variant="secondary" type="button" disabled={busy} onClick={() => void save('complete', { id: item.id })}>Tandai selesai</Button>}
       </li>)}</ul>
     </div>}
     {tab === 'Kontrak' && <div className="space-y-4">
       <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'contract')}>
-        <label className="block text-sm">Jenis dokumen<select className={field} name="kind">
+        <label className="rt-label">Jenis dokumen<select className={field} name="kind">
           {['PKS', 'MoU', 'Perpanjangan', 'Adendum'].map((kind) => <option key={kind}>{kind}</option>)}
         </select></label>
-        <label className="block text-sm">Nomor dokumen<input className={field} name="number" required maxLength={160} /></label>
-        <label className="block text-sm">Berlaku mulai<input className={field} type="date" name="starts_on" required /></label>
-        <label className="block text-sm">Berlaku sampai<input className={field} type="date" name="ends_on" required /></label>
-        <label className="block text-sm">Catatan<textarea className={field} name="notes" maxLength={2000} /></label>
-        <button className={control} disabled={busy}>Catat dokumen</button>
+        <label className="rt-label">Nomor dokumen<input className={field} name="number" required maxLength={160} /></label>
+        <label className="rt-label">Berlaku mulai<input className={field} type="date" name="starts_on" required /></label>
+        <label className="rt-label">Berlaku sampai<input className={field} type="date" name="ends_on" required /></label>
+        <label className="rt-label">Catatan<textarea className={field} name="notes" maxLength={2000} /></label>
+        <Button variant="primary" type="submit" loading={busy} disabled={busy}>Catat dokumen</Button>
       </form>
       {profile.contracts.length === 0 && <p className="text-sm">Belum ada riwayat kontrak.</p>}
       <ul className="space-y-2">{profile.contracts.map((item) => <li key={item.id} className="space-y-1 rounded-lg border p-3 text-sm border-line">
         <p className="break-words font-semibold">{item.kind} · {item.number}</p>
-        <p>{displayDate(item.starts_on)} – {displayDate(item.ends_on)} · {item.status}</p>
+        <p>{displayDate(item.starts_on)} – {displayDate(item.ends_on)}</p>
+        <Badge size="md" dot tone={crmStatusTone[item.status] ?? 'neutral'}>{item.status}</Badge>
         {item.notes && <p className="whitespace-pre-wrap break-words">{item.notes}</p>}
       </li>)}</ul>
     </div>}

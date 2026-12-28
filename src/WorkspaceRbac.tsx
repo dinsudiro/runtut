@@ -1,7 +1,7 @@
+import LoadingRows from './components/LoadingRows';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Button } from './components/affectui/button-clean';
-import { picControl as control } from './PicAccounts';
 
 export const features = [
   ['plan', 'My Workspace'], ['visits', 'Kunjungan'], ['import', 'Impor Excel SIMRS'],
@@ -91,22 +91,22 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
     finally { setBusy(false); }
   }
   if (!data) return error
-    ? <p role="alert">{error} <Button variant="secondary" onClick={() => { setError(''); retry(n => n + 1); }}>Coba lagi</Button></p>
-    : <p role="status">Memuat pengaturan akses…</p>;
+    ? <p role="alert" className="rt-notice" data-tone="danger">{error} <Button variant="secondary" onClick={() => { setError(''); retry(n => n + 1); }}>Coba lagi</Button></p>
+    : <LoadingRows label="Memuat pengaturan akses…" />;
 
   return <div className="space-y-4">
     <p className="text-sm text-muted">Izin fitur menambah batas pada hak akses workspace, cakupan unit koordinator, dan penugasan PIC. Impor SIMRS, Setup Referensi, dan pengelolaan RBAC mengikuti akses admin workspace yang berlaku.</p>
     <section className="space-y-3 rounded-xl border border-line p-4">
       <h2 className="font-semibold">Tambah anggota</h2>
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={e => void addMember(e)}>
-        <label className="grid gap-1 text-sm">Nama anggota
-          <input className={control} name="name" maxLength={160} disabled={busy} required />
+        <label className="rt-label">Nama anggota
+          <input className="rt-input" name="name" maxLength={160} disabled={busy} required />
         </label>
-        <label className="grid gap-1 text-sm">Email anggota
-          <input className={control} name="email" type="email" maxLength={254} disabled={busy} required />
+        <label className="rt-label">Email anggota
+          <input className="rt-input" name="email" type="email" maxLength={254} disabled={busy} required />
         </label>
-        <label className="grid gap-1 text-sm">Jenis akun
-          <select className={control} name="role" defaultValue="staff" disabled={busy}>
+        <label className="rt-label">Jenis akun
+          <select className="rt-input" name="role" defaultValue="staff" disabled={busy}>
             {roles.map(([id,label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
@@ -123,8 +123,8 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <form className="space-y-3 rounded-xl border border-line p-4" onSubmit={e => void save(e, 'role')}>
         <h2 className="font-semibold">Jenis akun</h2>
-        <label className="grid gap-1 text-sm">Anggota workspace
-          <select className={control} value={account} disabled={busy} onChange={e => {
+        <label className="rt-label">Anggota workspace
+          <select className="rt-input" value={account} disabled={busy} onChange={e => {
             const id = e.target.value;
             setAccount(id);
             setAccountRole(data.accounts.find(a => a.id === id)?.account_role ?? 'staff');
@@ -133,8 +133,8 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
             {data.accounts.map(m => <option key={m.id} value={m.id}>{m.name}{m.id === userId ? ' (saya)' : ''}</option>)}
           </select>
         </label>
-        <label className="grid gap-1 text-sm">Role
-          <select className={control} value={accountRole} disabled={busy || !account} onChange={e => setAccountRole(e.target.value as Role)}>
+        <label className="rt-label">Role
+          <select className="rt-input" value={accountRole} disabled={busy || !account} onChange={e => setAccountRole(e.target.value as Role)}>
             {roles.map(([id,label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
@@ -142,8 +142,8 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
       </form>
       <form className="space-y-3 rounded-xl border border-line p-4" onSubmit={e => void save(e, 'rules')}>
         <h2 className="font-semibold">Izin fitur per role</h2>
-        <label className="grid gap-1 text-sm">Role
-          <select className={control} value={role} disabled={busy} onChange={e => { setRole(e.target.value as Role); setEdit({}); }}>
+        <label className="rt-label">Role
+          <select className="rt-input" value={role} disabled={busy} onChange={e => { setRole(e.target.value as Role); setEdit({}); }}>
             {roles.map(([id,label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
@@ -157,6 +157,6 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
       </form>
     </div>
     {message && <p role="status" className="text-sm">{message}</p>}
-    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
   </div>;
 }

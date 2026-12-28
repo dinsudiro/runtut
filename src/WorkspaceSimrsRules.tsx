@@ -1,6 +1,6 @@
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { picControl as control } from './PicAccounts';
 
 type Rule = { line: number; simrs_unit: string; payer_type: string; procedure_id: string };
 type Procedure = { id: string | number; procedure_name: string; care_category: string };
@@ -63,19 +63,19 @@ export default function WorkspaceSimrsRules({ client, workspace, line, onChange 
     <p className="my-2 text-sm">Aturan berlaku untuk semua bulan pada layanan ini. Gunakan tindakan khusus jika beberapa layanan berada di unit dan tipe penjamin yang sama.</p>
     <ul className="space-y-2 text-sm">{rules.map(rule => <li key={JSON.stringify(rule)} className="flex flex-wrap items-center gap-2">
       {rule.simrs_unit} · {rule.payer_type} · {procedures.find(p => String(p.id) === rule.procedure_id)?.procedure_name || rule.procedure_id || 'Semua tindakan'}
-      <button type="button" className={control} disabled={busy} onClick={() => void remove(rule)}>Lepas aturan</button>
+      <Button type="button" variant="destructive" disabled={busy} onClick={() => void remove(rule)}>Lepas aturan</Button>
     </li>)}</ul>
     <form className="mt-2 grid gap-2 sm:grid-cols-2" onSubmit={save}>
-      <label className="grid gap-1 text-sm">Unit di SIMRS<input className={control} name="unit" list="runtut-simrs-units" maxLength={120} required /></label>
+      <label className="rt-label">Unit di SIMRS<input className="rt-input" name="unit" list="runtut-simrs-units" maxLength={120} required /></label>
       <datalist id="runtut-simrs-units">{options?.units.map(unit => <option key={unit} value={unit} />)}</datalist>
-      <label className="grid gap-1 text-sm">Tipe penjamin<input className={control} name="payer" list="runtut-simrs-payers" maxLength={120} required /></label>
+      <label className="rt-label">Tipe penjamin<input className="rt-input" name="payer" list="runtut-simrs-payers" maxLength={120} required /></label>
       <datalist id="runtut-simrs-payers">{options?.payer_types.map(payer => <option key={payer} value={payer} />)}</datalist>
-      <label className="grid gap-1 text-sm">Tindakan khusus<select className={control} name="procedure">
+      <label className="rt-label">Tindakan khusus<select className="rt-input" name="procedure">
         <option value="">Semua tindakan di unit</option>
         {procedures.map(item => <option key={item.id} value={item.id}>{item.procedure_name} · {item.care_category}</option>)}
       </select></label>
-      <button className={control + ' self-end justify-self-start'} disabled={busy}>Tambah aturan SIMRS</button>
+      <Button variant="primary" type="submit" loading={busy} className="self-end justify-self-start" disabled={busy}>Tambah aturan SIMRS</Button>
     </form>
-    {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+    {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
   </details>;
 }

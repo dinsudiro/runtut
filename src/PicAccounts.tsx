@@ -1,7 +1,9 @@
+import { Badge } from './components/affectui/badge-clean';
+import LoadingRows from './components/LoadingRows';
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export const picControl = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 type Scope = { client: SupabaseClient; workspace: string };
 type Member = { id: string; name: string };
 
@@ -27,8 +29,8 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
     return () => abort.abort();
   }, [client, workspace, attempt]);
   return <div className="space-y-1">
-    <label className="block text-sm">{label}
-      <select className={picControl + ' mt-1 block w-full'} value={value}
+    <label className="rt-label">{label}
+      <select className="rt-input mt-1 block w-full" value={value}
         disabled={disabled || !members} onChange={(event) => onChange(event.target.value)}>
         <option value="">{emptyLabel}</option>
         {legacyName && <option value="legacy">{legacyName} · Belum tertaut ke akun</option>}
@@ -37,7 +39,7 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
         {members?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select>
     </label>
-    {error && <button type="button" className={picControl} onClick={() => retry((n) => n + 1)}>Muat ulang akun PIC</button>}
+    {error && <Button type="button" variant="ghost" onClick={() => retry((n) => n + 1)}>Muat ulang akun PIC</Button>}
   </div>;
 }
 
@@ -128,26 +130,28 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
   function reviewControls(id: string, name: string, kind: 'pic' | 'ucc') {
     if (decision?.id === id && decision.kind === kind) return <div className="space-y-2 text-sm">
       <p>{decision.approve ? 'Setujui' : 'Tolak'} pengajuan untuk {name}?</p>
-      <button className={picControl} disabled={busy} onClick={review}>Konfirmasi</button>{' '}
-      <button className={picControl} disabled={busy} onClick={() => setDecision(null)}>Batal</button>
+      <Button variant={decision?.approve ? 'primary' : 'destructive'} type="button" loading={busy} disabled={busy} onClick={review}>Konfirmasi</Button>{' '}
+      <Button variant="ghost" type="button" disabled={busy} onClick={() => setDecision(null)}>Batal</Button>
     </div>;
     return <div className="flex gap-2">
-      <button className={picControl} disabled={busy} onClick={() => setDecision({ id, name, kind, approve: true })}>ACC</button>
-      <button className={picControl} disabled={busy} onClick={() => setDecision({ id, name, kind, approve: false })}>Tolak</button>
+      <Button variant="primary" type="button" disabled={busy} onClick={() => setDecision({ id, name, kind, approve: true })}>ACC</Button>
+      <Button variant="destructive" type="button" disabled={busy} onClick={() => setDecision({ id, name, kind, approve: false })}>Tolak</Button>
     </div>;
   }
   const canReview = canManage && view === 'pending';
   function decisionStatus(status?: RequestStatus, reviewedAt?: string | null) {
     return <p className="text-sm font-semibold">
-      {status && statusLabel[status]}{reviewedAt && ' · ' + approvalDate.format(new Date(reviewedAt))}
+      {status && <Badge size="md" dot tone={status === 'approved' ? 'success' : status === 'rejected' ? 'danger' : 'warning'}>
+        {statusLabel[status]}
+      </Badge>}{reviewedAt && ' · ' + approvalDate.format(new Date(reviewedAt))}
     </p>;
   }
   return <section className="space-y-4" aria-label="Approval">
     {message && <p role="status">{message}</p>}
     {error && <div role="alert" className="space-y-1"><p>{error}</p>
-      {!rows && <button className={picControl} onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</button>}
+      {!rows && <Button variant="secondary" type="button" onClick={() => { setError(''); setRefresh((n) => n + 1); }}>Coba lagi</Button>}
     </div>}
-    {!rows && !error && <p role="status">Memuat pengajuan…</p>}
+    {!rows && !error && <LoadingRows label="Memuat pengajuan…" />}
     {rows && <div className="runtut-review-grid">
       <section className="runtut-detail-panel space-y-3" aria-label="Klaim PIC Kunjungan">
       <h3 className="font-semibold">Klaim PIC Kunjungan <span className="runtut-review-count">{rows.length}</span></h3>

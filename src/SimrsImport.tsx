@@ -1,3 +1,4 @@
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -30,7 +31,6 @@ type Issue = { row: number; reason: string };
 type ImportRow = Visit & { sourceRow: number };
 type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; notes: Issue[] };
 type SavedResult = { inserted: number; duplicates: number; excluded: number; confirmed: number; attempted: number };
-const control = 'rounded-lg border border-control bg-surface px-3 py-2 text-sm disabled:opacity-50';
 const numberFormat = new Intl.NumberFormat('id-ID');
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -223,16 +223,16 @@ export default function SimrsImport({ client, workspace }: {
       {source && mapping && <div className="grid gap-2 sm:grid-cols-2">
         {fields.map(([key, label,, required]) => <label key={key} className="block">
           {label}{required && ' (wajib)'}
-          <select className={control + ' mt-1 block w-full'} value={mapping[key]} disabled={busy}
+          <select className="rt-input mt-1 block w-full" value={mapping[key]} disabled={busy}
             onChange={(event) => { setMapping({ ...mapping, [key]: Number(event.target.value) }); setPreview(null); setSaved(null); setIssuePage(0); setStatus(''); }}>
             <option value={-1}>Pilih kolom</option>
             {source.headers.map((header, i) => <option key={i} value={i}>{header}</option>)}
           </select>
         </label>)}
       </div>}
-      {source && <button className={control} disabled={busy || Boolean(missing)} onClick={check}>Validasi dan cek duplikat</button>}
+      {source && <Button variant={preview ? 'secondary' : 'primary'} type="button" disabled={busy || Boolean(missing)} onClick={check}>Validasi dan cek duplikat</Button>}
       {status && <p role="status">{status}</p>}
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
       {preview && <div className="space-y-2">
         <p>{numberFormat.format(preview.rows.length)} siap disimpan · {numberFormat.format(preview.excluded)} dikecualikan karena penjamin · {numberFormat.format(preview.errors)} tidak valid · {numberFormat.format(preview.fileDuplicates)} duplikat file · {numberFormat.format(preview.serverDuplicates)} sudah ada</p>
         {saved && <p>
@@ -245,9 +245,9 @@ export default function SimrsImport({ client, workspace }: {
               <li key={row}>Baris data {numberFormat.format(row)} · {reason}</li>)}
           </ol>
           {preview.notes.length > 25 && <nav aria-label="Halaman rincian impor" className="mt-2 flex flex-wrap items-center gap-2">
-            <button className={control} disabled={issuePage === 0} onClick={() => setIssuePage((page) => page - 1)}>Sebelumnya</button>
+            <Button variant="secondary" type="button" disabled={issuePage === 0} onClick={() => setIssuePage((page) => page - 1)}>Sebelumnya</Button>
             <span>{issuePage + 1} / {Math.ceil(preview.notes.length / 25)}</span>
-            <button className={control} disabled={(issuePage + 1) * 25 >= preview.notes.length} onClick={() => setIssuePage((page) => page + 1)}>Berikutnya</button>
+            <Button variant="secondary" type="button" disabled={(issuePage + 1) * 25 >= preview.notes.length} onClick={() => setIssuePage((page) => page + 1)}>Berikutnya</Button>
           </nav>}
         </details>}
         {!saved && preview.rows.length > 0 && <ul className="divide-y rounded border px-3 border-line divide-line">
@@ -255,9 +255,9 @@ export default function SimrsImport({ client, workspace }: {
             {row.patient_name} · {row.registration} · {row.discharged_on} · {row.unit} · {row.payer_name} · {row.doctor_name} · Rp {row.revenue === null ? '—' : numberFormat.format(Number(row.revenue))}
           </li>)}
         </ul>}
-        {!saved && <button className={control} disabled={busy || !preview.rows.length} onClick={save}>
+        {!saved && <Button variant="primary" type="button" disabled={busy || !preview.rows.length} onClick={save}>
           Simpan {numberFormat.format(preview.rows.length)} kunjungan valid
-        </button>}
+        </Button>}
       </div>}
     </div>
   </section>;

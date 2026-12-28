@@ -1,6 +1,6 @@
+import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { picControl as control } from './PicAccounts';
 
 type Kind = 'campaign' | 'event';
 export type Touchpoint = { id: string; kind: Kind; name: string; code: string };
@@ -48,23 +48,23 @@ export function TouchpointPicker({ client, workspace, selected, disabled }: Scop
 
   return <div className="space-y-2">
     <input type="hidden" name="touchpoint" value={value?.id ?? ''} />
-    {searching ? <label className="block text-sm">Touch Point Pertama
-      <input type="search" className={control + ' mt-1 block w-full'} placeholder="Ketik nama atau kode Campaign / Event"
+    {searching ? <label className="rt-label">Touch Point Pertama
+      <input type="search" className="rt-input mt-1 block w-full" placeholder="Ketik nama atau kode Campaign / Event"
         value={query} disabled={disabled} onChange={(event) => setQuery(event.target.value)} />
     </label> : <p className="text-sm">Touch Point Pertama</p>}
     {value && <div className="space-y-2 rounded border p-2 text-sm border-line">
       <p className="break-words font-medium">{touchpointLabel(value)}</p>
       <p className="break-words text-muted">{value.code}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={control} disabled={disabled} onClick={() => {
+        <Button type="button" variant="secondary" disabled={disabled} onClick={() => {
           setQuery(''); setChanging(!changing);
-        }}>{changing ? 'Batal ganti' : 'Ganti'}</button>
-        <button type="button" className={control} disabled={disabled} onClick={() => {
+        }}>{changing ? 'Batal ganti' : 'Ganti'}</Button>
+        <Button type="button" variant="secondary" disabled={disabled} onClick={() => {
           setValue(null); setQuery(''); setChanging(false);
-        }}>Hapus pilihan</button>
+        }}>Hapus pilihan</Button>
       </div>
     </div>}
-    {searching && error && <button type="button" className={control} onClick={reload}>Muat ulang Campaign &amp; Event</button>}
+    {searching && error && <Button type="button" variant="ghost" onClick={reload}>Muat ulang Campaign &amp; Event</Button>}
     {searching && term && !data && !error && <p role="status" className="text-sm">Memuat referensi…</p>}
     {searching && matches?.length === 0 && <p role="status" className="text-sm">Campaign atau Event tidak ditemukan.</p>}
     {searching && matches && matches.length > 0 && <ul aria-label="Hasil pencarian Touch Point Pertama"
@@ -115,26 +115,26 @@ export default function TouchpointSetup({ client, workspace }: Scope) {
   }
   return <section className="space-y-4" aria-label="Campaign & Event">
     <form className="space-y-3" onSubmit={save}>
-      <label className="block text-sm">Jenis
-        <select className={control + ' mt-1 block w-full'} value={kind} disabled={busy || !!editing}
+      <label className="rt-label">Jenis
+        <select className="rt-input mt-1 block w-full" value={kind} disabled={busy || !!editing}
           onChange={(event) => setKind(event.target.value as Kind)}>
           <option value="campaign">Campaign</option><option value="event">Event</option>
         </select>
       </label>
-      <label className="block text-sm">Nama {kind === 'campaign' ? 'Campaign' : 'Event'}
-        <input className={control + ' mt-1 block w-full'} value={name} required maxLength={160} disabled={busy}
+      <label className="rt-label">Nama {kind === 'campaign' ? 'Campaign' : 'Event'}
+        <input className="rt-input mt-1 block w-full" value={name} required maxLength={160} disabled={busy}
           onChange={(event) => setName(event.target.value)} />
       </label>
-      <label className="block text-sm">Kode
-        <input className={control + ' mt-1 block w-full'} value={editing?.code ?? ''} readOnly
+      <label className="rt-label">Kode
+        <input className="rt-input mt-1 block w-full" value={editing?.code ?? ''} readOnly
           placeholder={kind === 'campaign' ? 'CMP-… (otomatis)' : 'EVT-… (otomatis)'} />
       </label>
-      <label className="block text-sm">Amount Spend (Rp)
-        <input className={control + ' mt-1 block w-full'} type="number" min="0" max="99999999999999.99" step="0.01"
+      <label className="rt-label">Amount Spend (Rp)
+        <input className="rt-input mt-1 block w-full" type="number" min="0" max="99999999999999.99" step="0.01"
           value={spend} required disabled={busy} onChange={(event) => setSpend(event.target.value)} />
       </label>
-      <label className="block text-sm">PIC
-        <select className={control + ' mt-1 block w-full'} value={pic} required disabled={busy || !data}
+      <label className="rt-label">PIC
+        <select className="rt-input mt-1 block w-full" value={pic} required disabled={busy || !data}
           onChange={(event) => setPic(event.target.value)}>
           <option value="">Pilih akun staf</option>
           {data?.staff.map((staff) => <option key={staff.id} value={staff.id}>{staff.name}</option>)}
@@ -142,19 +142,19 @@ export default function TouchpointSetup({ client, workspace }: Scope) {
       </label>
       {data?.staff.length === 0 && <p className="text-sm">Belum ada akun staf bernama di workspace ini.</p>}
       <div className="flex gap-2">
-        <button className={control} disabled={busy || !data || !pic}>{editing ? 'Simpan perubahan' : 'Tambah referensi'}</button>
-        {editing && <button type="button" className={control} disabled={busy} onClick={() => select(null)}>Batal</button>}
+        <Button variant="primary" type="submit" loading={busy} disabled={busy || !data || !pic}>{editing ? 'Simpan perubahan' : 'Tambah referensi'}</Button>
+        {editing && <Button type="button" variant="ghost" disabled={busy} onClick={() => select(null)}>Batal</Button>}
       </div>
     </form>
     {message && <p role="status">{message}</p>}
-    {saveError && <p role="alert">{saveError}</p>}
-    {error && <button type="button" className={control} onClick={reload}>Muat ulang referensi</button>}
+    {saveError && <p role="alert" className="rt-notice" data-tone="danger">{saveError}</p>}
+    {error && <Button type="button" variant="ghost" onClick={reload}>Muat ulang referensi</Button>}
     {data && data.items.length > 0 && <ul className="divide-y rounded-lg border border-line divide-line">
       {data.items.map((item) => <li key={item.id} className="space-y-2 p-3 text-sm">
         <p className="break-words font-semibold">{touchpointLabel(item)}</p>
         <p>{item.code}</p>
         <p>{currency.format(item.spend)} · {data.staff.find((staff) => staff.id === item.pic_user_id)?.name ?? 'Akun staf tidak tersedia'}</p>
-        <button type="button" className={control} disabled={busy} onClick={() => select(item)}>Ubah</button>
+        <Button type="button" variant="secondary" disabled={busy} onClick={() => select(item)}>Ubah</Button>
       </li>)}
     </ul>}
   </section>;
