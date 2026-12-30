@@ -1,3 +1,5 @@
+import { Button } from './components/affectui/button-clean';
+import { Badge, type BadgeTone } from './components/affectui/badge-clean';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import './campaign-leads.css';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -9,9 +11,12 @@ type Data = { leads: Lead[]; followups: Followup[]; campaigns: { id: string; cod
 type Row = { id: string; cells: (string | number | null)[]; action?: React.ReactNode; display?: Record<number, React.ReactNode> };
 const money = (value: number | null) => value == null ? '—' : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 }).format(value);
 const time = (value: string | null) => value ? new Date(value).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short' }) : '—';
-const btn = 'rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-600';
-const primary = 'rounded-md bg-indigo-700 px-3 py-2 text-sm text-white disabled:opacity-50';
-const input = 'min-w-0 rounded-md border border-slate-300 bg-transparent px-2 py-2 text-sm dark:border-slate-600';
+const input = 'rt-input';
+const tones: Record<string, BadgeTone> = {
+  Terkonversi: 'success', Selesai: 'success', Terjadwal: 'info',
+  'Dalam Follow-up': 'info', 'Hari ini': 'warning', Terlambat: 'danger',
+  Hot: 'danger', Warm: 'warning',
+};
 
 function Table({ columns, rows, actions = false, desc = true }: { columns: string[]; rows: Row[]; actions?: boolean; desc?: boolean }) {
   const [sort, setSort] = useState({ index: 0, desc });
@@ -21,13 +26,18 @@ function Table({ columns, rows, actions = false, desc = true }: { columns: strin
     const order = columns[sort.index] === 'Minat' ? ['Hot', 'Warm', 'Cold'].indexOf(String(x)) - ['Hot', 'Warm', 'Cold'].indexOf(String(y)) : typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'id', { numeric: true });
     return sort.desc ? -order : order;
   });
-  return <div className="max-w-full overflow-x-auto rounded-md border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel dapat digeser">
-    <table className="w-full whitespace-nowrap text-left text-sm"><thead><tr>{columns.map((label, index) =>
+  return <div className="rt-table-wrap leads-table-wrap" tabIndex={0} aria-label="Tabel dapat digeser">
+    <table className="rt-table leads-table"><thead><tr>{columns.map((label, index) =>
       <th key={label} scope="col" aria-sort={index === sort.index ? sort.desc ? 'descending' : 'ascending' : 'none'}>
         <button className="px-3 py-3" onClick={() => setSort({ index, desc: index === sort.index ? !sort.desc : false })}>{label} {index === sort.index ? sort.desc ? '↓' : '↑' : '↕'}</button>
       </th>)}{actions && <th scope="col" className="px-3">Aksi</th>}</tr></thead>
-    <tbody>{sorted.map(row => <tr key={row.id} className="border-t border-slate-200 dark:border-slate-700">{row.cells.map((value, index) =>
-      <td key={index} className="px-3 py-2">{row.display?.[index] ?? (value == null ? '—' : columns[index] === 'Pendapatan' ? money(Number(value)) : columns[index] === 'Masuk' || columns[index] === 'Waktu' || (columns[index] === 'Jatuh tempo' || columns[index] === 'Follow-up') ? time(String(value)) : value)}</td>)}
+    <tbody>{sorted.map(row => <tr key={row.id} >{row.cells.map((value, index) =>
+      index === 0 ? <th key={index} scope="row">{row.display?.[index] ?? (['Waktu', 'Jatuh tempo'].includes(columns[index]) ? time(value == null ? null : String(value)) : value ?? '—')}</th> :
+        <td key={index} className={columns[index] === 'Pendapatan' ? 'rt-num' : undefined}>
+          {row.display?.[index] ?? (value == null ? '—' : columns[index] === 'Pendapatan' ? money(Number(value)) :
+            columns[index] === 'Follow-up' ? time(String(value)) : ['Minat','Status'].includes(columns[index]) ?
+              <Badge size="md" dot tone={tones[String(value)] ?? 'neutral'}>{value}</Badge> : value)}
+        </td>)}
       {actions && <td className="px-3 py-2">{row.action}</td>}</tr>)}</tbody></table>
     {!rows.length && <p className="p-3 text-sm">Tidak ada data yang cocok.</p>}
   </div>;
@@ -96,7 +106,7 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
     } catch { setError('Pencarian gagal.'); } finally { setBusy(false); }
   }
   const opts = (key: string, label: string, options: { id: string; name: string }[]) =>
-    <label className="grid gap-1 text-sm">{label}<select className={input} value={filter[key] ?? ''} onChange={e => choose(key, e.target.value)}>
+    <label className="rt-label">{label}<select className={input} value={filter[key] ?? ''} onChange={e => choose(key, e.target.value)}>
       <option value="">Semua</option>{options.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>;
   const values = (items: string[]) => items.map(name => ({ id: name, name }));
   const stages = ['Baru', 'Dalam Follow-up', 'Terkonversi', 'Ditutup'];
@@ -115,95 +125,95 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
   return <div className="min-w-0 space-y-4">
     <div className={'leads-layout' + (panel ? ' leads-layout-open' : '')}>
       <section className="leads-list min-w-0 space-y-3" aria-label="Daftar dan agenda leads">
-    <nav className="flex flex-wrap gap-2" aria-label="Leads Campaign Ads">{['Daftar Lead', 'Agenda Follow-up'].map(t => <button key={t} aria-pressed={tab === t} className={tab === t ? primary : btn} onClick={() => setTab(t)}>{t}</button>)}</nav>
-    {error && !panel && <p role="alert" className="text-red-600 dark:text-red-300">{error}</p>}
+    <nav className="runtut-tabs" aria-label="Leads Campaign Ads">{['Daftar Lead', 'Agenda Follow-up'].map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
+    {error && !panel && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
         <div className="leads-toolbar">
-      <label className="grid gap-1 text-sm">Cari lead<input className={input} value={filter.q ?? ''} onChange={e => choose('q', e.target.value)} placeholder="Nama atau nomor telepon" /></label>
-          <button className={btn} aria-controls="leads-filters" aria-expanded={filterOpen}
-            onClick={() => setFilterOpen(open => !open)}>Filter{Object.entries(filter).filter(([key, value]) => key !== 'q' && value).length ? ' · Aktif' : ''}</button>
-          <button className={primary} onClick={() => show('edit')}>+ Tambah Lead</button>
+      <label className="rt-label">Cari lead<input className={input} value={filter.q ?? ''} onChange={e => choose('q', e.target.value)} placeholder="Nama atau nomor telepon" /></label>
+          <Button variant="secondary"  aria-controls="leads-filters" aria-expanded={filterOpen}
+            onClick={() => setFilterOpen(open => !open)}>Filter{Object.entries(filter).filter(([key, value]) => key !== 'q' && value).length ? ' · Aktif' : ''}</Button>
+          <Button  onClick={() => show('edit')}>+ Tambah Lead</Button>
         </div>
-        <section id="leads-filters" className="leads-toolbar rounded-lg border border-slate-200 p-3 dark:border-slate-700" hidden={!filterOpen} aria-label="Filter lead">
-      <label className="grid gap-1 text-sm">Periode<input type="month" className={input} value={filter.month ?? ''} onChange={e => choose('month', e.target.value)} /></label>
+        <section id="leads-filters" className="leads-toolbar rt-card" hidden={!filterOpen} aria-label="Filter lead">
+      <label className="rt-label">Periode<input type="month" className={input} value={filter.month ?? ''} onChange={e => choose('month', e.target.value)} /></label>
       {opts('campaign', 'Campaign', data?.campaigns.map(c => ({ id: c.id, name: c.code })) ?? [])}
       {opts('service', 'Layanan', values([...new Set(data?.leads.map(l => l.service))].sort()))}
       {opts('interest', 'Minat', values(interests))}{opts('status', 'Status lead', values(stages))}
       {opts('pic', 'PIC', data?.profiles ?? [])}
       {tab === 'Jejak Follow-up' && <>{opts('channel', 'Kanal', values(channels))}{opts('outcome', 'Hasil', values([...new Set(data?.followups.map(f => f.outcome))].sort()))}</>}
       {tab === 'Agenda Follow-up' && opts('agenda', 'Status agenda', values(['Terlambat', 'Hari ini', 'Terjadwal', 'Selesai']))}
-      <button className={btn} onClick={() => setFilter({})}>Reset filter</button>
+      <Button variant="ghost"  onClick={() => setFilter({})}>Reset filter</Button>
         </section>
     {!data && !error && <p role="status">Memuat lead…</p>}
     {data && (tab === 'Daftar Lead' ?
       <Table key={tab} desc={false} columns={['Lead', 'Campaign / Layanan', 'Minat', 'Follow-up', 'Status', 'Pendapatan']}
         rows={leads.map(l => ({ id: l.id, cells: [l.name, campaign(l.campaign_id) + ' · ' + l.service, l.interest,
           data.followups.find(f => f.lead_id === l.id && f.due_at && !f.done_at)?.due_at ?? null, l.status, l.revenue],
-          display: { 0: <button className="text-left font-semibold text-indigo-700 underline dark:text-indigo-300" onClick={() => show('profile', l.id)}>{l.name}<span className="block text-xs font-normal opacity-80">{l.phone}</span></button> },
+          display: { 0: <button className="leads-name text-left font-semibold underline" onClick={() => show('profile', l.id)}>{l.name}<span className="block text-xs font-normal opacity-80">{l.phone}</span></button> },
         }))} /> :
       <Table key={tab} desc={tab !== 'Agenda Follow-up'} actions={tab === 'Agenda Follow-up'}
         columns={tab === 'Jejak Follow-up' ? ['Waktu', 'Lead', 'Petugas', 'Kanal', 'Hasil', 'Catatan', 'Tindak lanjut'] : ['Jatuh tempo', 'Lead', 'Minat', 'Campaign', 'PIC', 'Aksi berikutnya', 'Status']}
         rows={followups.map(f => { const l = leadMap.get(f.lead_id)!; return { id: f.id,
           cells: tab === 'Jejak Follow-up' ? [f.created_at, l.name, f.actor, f.channel, f.outcome, f.note, f.next_action ? f.next_action + ' · ' + time(f.due_at) : null] :
             [f.due_at, l.name, l.interest, campaign(l.campaign_id), pic(l.pic_id), f.next_action, agendaStatus(f)],
-          action: f.done_at ? '—' : <button className={btn} onClick={() => show('followup', l.id)}>Catat hasil / Jadwal ulang</button> }; })} />)}
+          action: f.done_at ? '—' : <Button variant="secondary"  onClick={() => show('followup', l.id)}>Catat hasil / Jadwal ulang</Button> }; })} />)}
       </section>
-    {panel && <section className="leads-detail min-w-0 space-y-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700" aria-label="Rincian lead">
+    {panel && <section className="leads-detail rt-card min-w-0 space-y-4" aria-label="Rincian lead">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 ref={detailHeading} tabIndex={-1} className="text-lg font-semibold">{lead?.name ?? 'Tambah Lead'}</h2>
-        <button className={btn} disabled={busy} onClick={close}>Kembali ke daftar</button>
+        <Button variant="ghost"  disabled={busy} onClick={close}>Kembali ke daftar</Button>
       </div>
-      {error && <p role="alert" className="text-red-600 dark:text-red-300">{error}</p>}
-      {lead && <nav className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-700" aria-label="Detail Lead">
-        <button className={panel.mode === 'profile' || panel.mode === 'edit' ? primary : btn} onClick={() => show('profile', lead.id)}>Profil Lead</button>
-        <button className={panel.mode === 'history' || panel.mode === 'followup' ? primary : btn} onClick={() => show('history', lead.id)}>Jejak Follow-up</button>
-        {canLink && <button className={panel.mode === 'link' ? primary : btn} onClick={() => show('link', lead.id)}>Konversi SIMRS</button>}
+      {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
+      {lead && <nav className="runtut-tabs" aria-label="Detail Lead">
+        <button aria-current={(panel.mode === 'profile' || panel.mode === 'edit') ? 'page' : undefined} onClick={() => show('profile', lead.id)}>Profil Lead</button>
+        <button aria-current={(panel.mode === 'history' || panel.mode === 'followup') ? 'page' : undefined} onClick={() => show('history', lead.id)}>Jejak Follow-up</button>
+        {canLink && <button aria-current={(panel.mode === 'link') ? 'page' : undefined} onClick={() => show('link', lead.id)}>Konversi SIMRS</button>}
       </nav>}
       {panel.mode === 'profile' && lead && <div className="space-y-3">
         <dl className="grid gap-3 sm:grid-cols-2">{[
           ['No. telepon', lead.phone], ['PIC', pic(lead.pic_id)], ['Campaign', campaign(lead.campaign_id)],
           ['Layanan', lead.service], ['Minat', lead.interest], ['Status', lead.status],
         ].map(([label, value]) => <div key={label}><dt className="text-sm opacity-80">{label}</dt><dd>{value}</dd></div>)}</dl>
-        <button className={btn} onClick={() => show('edit', lead.id)}>Ubah profil</button>
+        <Button variant="secondary"  onClick={() => show('edit', lead.id)}>Ubah profil</Button>
       </div>}
       {panel.mode === 'history' && lead && <>
-        <button className={primary} onClick={() => show('followup', lead.id)}>+ Catat Follow-up</button>
+        <Button  onClick={() => show('followup', lead.id)}>+ Catat Follow-up</Button>
         <Table key="history" columns={['Waktu', 'Petugas', 'Kanal', 'Hasil', 'Catatan', 'Tindak lanjut']}
           rows={(data?.followups ?? []).filter(f => f.lead_id === lead.id).map(f => ({
             id: f.id, cells: [f.created_at, f.actor, f.channel, f.outcome, f.note, f.next_action ? f.next_action + ' · ' + time(f.due_at) : null],
           }))} />
       </>}
       {panel.mode === 'edit' && <form key={lead?.id ?? 'new'} className="grid gap-2 sm:grid-cols-2" onSubmit={save}>
-        <label className="grid gap-1">Nama<input className={input} name="name" required maxLength={160} defaultValue={lead?.name} /></label>
-        <label className="grid gap-1">No. telepon<input className={input} name="phone" type="tel" required maxLength={40} defaultValue={lead?.phone} /></label>
-        <label className="grid gap-1">Layanan diminati<input className={input} name="service" required maxLength={160} defaultValue={lead?.service} /></label>
-        <label className="grid gap-1">Minat<select className={input} name="interest" defaultValue={lead?.interest ?? 'Warm'}>{interests.map(x => <option key={x}>{x}</option>)}</select></label>
-        <label className="grid gap-1">Kode campaign<select className={input} name="campaign_id" required defaultValue={lead?.campaign_id ?? ''}><option value="">Pilih campaign</option>{data?.campaigns.map(c => <option value={c.id} key={c.id}>{c.code} · {c.name}</option>)}</select></label>
-        <label className="grid gap-1">PIC<select className={input} name="pic_id" defaultValue={lead?.pic_id ?? ''}><option value="">Belum ditetapkan</option>{data?.profiles.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
-        {lead && !lead.visit_id && <label className="grid gap-1">Status<select className={input} name="stage" defaultValue={lead.stage}>{stages.filter(s => s !== 'Terkonversi').map(s => <option key={s}>{s}</option>)}</select></label>}
-        <button className={primary} disabled={busy}>Simpan Lead</button>
+        <label className="rt-label">Nama<input className={input} name="name" required maxLength={160} defaultValue={lead?.name} /></label>
+        <label className="rt-label">No. telepon<input className={input} name="phone" type="tel" required maxLength={40} defaultValue={lead?.phone} /></label>
+        <label className="rt-label">Layanan diminati<input className={input} name="service" required maxLength={160} defaultValue={lead?.service} /></label>
+        <label className="rt-label">Minat<select className={input} name="interest" defaultValue={lead?.interest ?? 'Warm'}>{interests.map(x => <option key={x}>{x}</option>)}</select></label>
+        <label className="rt-label">Kode campaign<select className={input} name="campaign_id" required defaultValue={lead?.campaign_id ?? ''}><option value="">Pilih campaign</option>{data?.campaigns.map(c => <option value={c.id} key={c.id}>{c.code} · {c.name}</option>)}</select></label>
+        <label className="rt-label">PIC<select className={input} name="pic_id" defaultValue={lead?.pic_id ?? ''}><option value="">Belum ditetapkan</option>{data?.profiles.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
+        {lead && !lead.visit_id && <label className="rt-label">Status<select className={input} name="stage" defaultValue={lead.stage}>{stages.filter(s => s !== 'Terkonversi').map(s => <option key={s}>{s}</option>)}</select></label>}
+        <Button type="submit" loading={busy} disabled={busy} className="justify-self-start">Simpan Lead</Button>
       </form>}
       {panel.mode === 'followup' && <form className="grid gap-2 sm:grid-cols-2" onSubmit={save}>
-        <label className="grid gap-1">Kanal<select className={input} name="channel">{channels.map(x => <option key={x}>{x}</option>)}</select></label>
-        <label className="grid gap-1">Hasil<input className={input} name="outcome" required maxLength={160} /></label>
-        <label className="grid gap-1 sm:col-span-2">Catatan<textarea className={input} name="note" maxLength={2000} /></label>
-        <label className="grid gap-1">Aksi berikutnya<input className={input} name="next_action" maxLength={300} /></label>
-        <label className="grid gap-1">Jatuh tempo (WIB)<input className={input} name="due_at" type="datetime-local" /></label>
-        <button className={primary} disabled={busy}>Simpan Follow-up</button>
+        <label className="rt-label">Kanal<select className={input} name="channel">{channels.map(x => <option key={x}>{x}</option>)}</select></label>
+        <label className="rt-label">Hasil<input className={input} name="outcome" required maxLength={160} /></label>
+        <label className="rt-label sm:col-span-2">Catatan<textarea className={input} name="note" maxLength={2000} /></label>
+        <label className="rt-label">Aksi berikutnya<input className={input} name="next_action" maxLength={300} /></label>
+        <label className="rt-label">Jatuh tempo (WIB)<input className={input} name="due_at" type="datetime-local" /></label>
+        <Button type="submit" loading={busy} disabled={busy} className="justify-self-start">Simpan Follow-up</Button>
       </form>}
       {panel.mode === 'link' && lead && <>
-        {lead.visit_id && <p>Registrasi {lead.registration ?? '—'} · Pendapatan {money(lead.revenue)} <button className={btn} disabled={busy} onClick={() => void mutate('unlink', { id: lead.id })}>Lepas tautan</button></p>}
+        {lead.visit_id && <p>Registrasi {lead.registration ?? '—'} · Pendapatan {money(lead.revenue)} <Button variant="secondary"  disabled={busy} onClick={() => void mutate('unlink', { id: lead.id })}>Lepas tautan</Button></p>}
         <form className="flex flex-wrap items-end gap-2" onSubmit={search}>
-          <label className="grid gap-1">Nama pasien<input name="name" className={input} required minLength={2} defaultValue={lead.name} /></label>
-          <label className="grid gap-1">Keluar dari<input className={input} name="from" type="date" /></label>
-          <label className="grid gap-1">Keluar sampai<input className={input} name="to" type="date" /></label>
-          <label className="grid gap-1">Unit<input className={input} name="unit" /></label>
-          <button className={primary} disabled={busy}>Cari SIMRS</button>
+          <label className="rt-label">Nama pasien<input name="name" className={input} required minLength={2} defaultValue={lead.name} /></label>
+          <label className="rt-label">Keluar dari<input className={input} name="from" type="date" /></label>
+          <label className="rt-label">Keluar sampai<input className={input} name="to" type="date" /></label>
+          <label className="rt-label">Unit<input className={input} name="unit" /></label>
+          <Button type="submit" variant="secondary" loading={busy} disabled={busy}>Cari SIMRS</Button>
         </form>
         <Table key="simrs" columns={['Nama pasien', 'No. registrasi', 'Tanggal keluar', 'Unit', 'Penjamin', 'Pendapatan']} actions rows={visits.map(v => {
           const taken = data?.leads.some(l => l.id !== lead.id && String(l.visit_id) === String(v.id));
           const current = String(lead.visit_id) === String(v.id);
           return { id: v.id, cells: [v.patient_name, v.registration, v.discharged_on, v.unit, v.payer_name, v.revenue],
-            action: taken ? 'Sudah tertaut' : current ? 'Kunjungan terpilih' : <button className={btn} disabled={busy} onClick={() => void mutate('link', { id: lead.id, visit_id: String(v.id) })}>Tautkan</button> };
+            action: taken ? 'Sudah tertaut' : current ? 'Kunjungan terpilih' : <Button variant="secondary"  disabled={busy} onClick={() => void mutate('link', { id: lead.id, visit_id: String(v.id) })}>Tautkan</Button> };
         })} />
       </>}
     </section>}
