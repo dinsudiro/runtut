@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PicAccountSelect } from './PicAccounts';
 
-export type Affiliate = { id: string; affiliate_name: string; pic_name?: string | null; pic_user_id?: string | null };
+export type Affiliate = { id: string; affiliate_name: string; pic_name?: string | null; pic_user_id?: string | null; pic_profile_id?: string | null };
 type Scope = { client: SupabaseClient; workspace: string };
 const pageSize = 20;
 
@@ -22,7 +22,7 @@ function useAffiliateSearch({ client, workspace }: Scope, query: string, page: n
       void (async () => {
         try {
           let request = client.from('hospitalops_ucc_affiliates')
-            .select('id,affiliate_name,pic_name,pic_user_id').eq('workspace_id', workspace);
+            .select('id,affiliate_name,pic_name,pic_user_id,pic_profile_id').eq('workspace_id', workspace);
           if (term) request = request.ilike('name_key', '%' + term.replace(/[\\%_]/g, '\\$&') + '%');
           const { data, error } = await request.order('name_key')
             .range(page * pageSize, (page + 1) * pageSize).returns<Affiliate[]>().abortSignal(abort.signal);
@@ -181,7 +181,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
         <input ref={nameInput} className="rt-input mt-1 block w-full" value={name} maxLength={200}
           required disabled={busy} onChange={(event) => setName(event.target.value)} />
       </label>
-      <PicAccountSelect client={client} workspace={workspace} label="Nama PIC"
+      <PicAccountSelect client={client} workspace={workspace} label="Nama PIC" includeProfiles
         value={pic} legacyName={editing?.pic_user_id ? null : editing?.pic_name} disabled={busy}
         emptyLabel="Belum ditetapkan" onChange={(value) => { setPic(value); setPicChanged(true); }} />
       <div className="flex flex-wrap gap-2">
@@ -200,7 +200,7 @@ export default function TemanUcc({ client, workspace }: Scope) {
     {result.rows.length > 0 && <ReferenceTable columns={['PIC']} rows={result.rows.slice(0, pageSize).map(item => ({
       id: item.id, name: item.affiliate_name, values: [item.pic_name ?? 'Belum ditetapkan'],
       action: <Button type="button" variant="secondary" disabled={busy} aria-label={'Ubah ' + item.affiliate_name}
-        onClick={() => { setEditing(item); editor.show(); setName(item.affiliate_name); setPic(item.pic_user_id ?? (item.pic_name ? 'legacy' : '')); setPicChanged(false); setStatus(''); setError(''); }}>Ubah</Button>,
+        onClick={() => { setEditing(item); editor.show(); setName(item.affiliate_name); setPic(item.pic_profile_id ?? item.pic_user_id ?? (item.pic_name ? 'legacy' : '')); setPicChanged(false); setStatus(''); setError(''); }}>Ubah</Button>,
     }))} />}
     {(page > 0 || result.rows.length > pageSize) && <nav className="rt-pager" aria-label="Halaman Teman UCC">
       <Button variant="secondary" type="button" disabled={result.pending || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>

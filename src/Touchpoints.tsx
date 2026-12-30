@@ -6,8 +6,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 type Kind = 'campaign' | 'event';
 export type Touchpoint = { id: string; kind: Kind; name: string; code: string };
-type Reference = Touchpoint & { spend: number; pic_user_id: string };
-type Catalog = { items: Reference[]; staff: { id: string; name: string }[] };
+type Reference = Touchpoint & { spend: number; pic_user_id: string | null; pic_profile_id?: string | null };
+type Catalog = { items: Reference[]; staff: { id: string; name: string }[]; profiles?: { id: string; name: string; user_id: string | null }[] };
 type Scope = { client: SupabaseClient; workspace: string };
 const labels = { campaign: 'Leads Campaign', event: 'Event' };
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
@@ -96,7 +96,7 @@ export default function TouchpointSetup({ client, workspace }: Scope) {
   const [saveError, setSaveError] = useState('');
   function select(item: Reference | null) {
     setEditing(item); setKind(item?.kind ?? 'campaign'); setName(item?.name ?? '');
-    setSpend(item ? String(item.spend) : ''); setPic(item?.pic_user_id ?? '');
+    setSpend(item ? String(item.spend) : ''); setPic(item?.pic_profile_id ?? item?.pic_user_id ?? '');
     setMessage(''); setSaveError('');
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -143,9 +143,11 @@ export default function TouchpointSetup({ client, workspace }: Scope) {
           onChange={(event) => setPic(event.target.value)}>
           <option value="">Pilih akun staf</option>
           {data?.staff.map((staff) => <option key={staff.id} value={staff.id}>{staff.name}</option>)}
+          {data?.profiles?.filter(profile => !profile.user_id || profile.id === pic).map(profile =>
+            <option key={profile.id} value={profile.id}>{profile.name}{profile.user_id ? '' : ' · Belum terhubung'}</option>)}
         </select>
       </label>
-      {data?.staff.length === 0 && <p className="text-sm">Belum ada akun staf bernama di workspace ini.</p>}
+      {data?.staff.length === 0 && !data.profiles?.length && <p className="text-sm">Belum ada akun staf bernama di workspace ini.</p>}
       <div className="flex gap-2">
         <Button variant="primary" type="submit" loading={busy} disabled={busy || !data || !pic}>{editing ? 'Simpan perubahan' : 'Tambah referensi'}</Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={() => { select(null); editor.close(); }}>Batal</Button>
@@ -157,7 +159,7 @@ export default function TouchpointSetup({ client, workspace }: Scope) {
     {data && data.items.length > 0 && <ReferenceTable columns={['Kode', 'Biaya', 'PIC']} rows={data.items.map(item => ({
       id: item.id, name: touchpointLabel(item),
       values: [item.code, <span className="rt-num">{currency.format(item.spend)}</span>,
-        data.staff.find(staff => staff.id === item.pic_user_id)?.name ?? 'Akun staf tidak tersedia'],
+        data.profiles?.find(profile => profile.id === item.pic_profile_id)?.name ?? data.staff.find(staff => staff.id === item.pic_user_id)?.name ?? 'Akun staf tidak tersedia'],
       action: <Button type="button" variant="secondary" disabled={busy} aria-label={'Ubah ' + item.name}
         onClick={() => { select(item); editor.show(); }}>Ubah</Button>,
     }))} />}
