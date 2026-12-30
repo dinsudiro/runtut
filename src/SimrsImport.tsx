@@ -16,7 +16,7 @@ const fields = [
   ['discharged_on', 'Tanggal keluar', 'Tanggal Keluar', true],
   ['unit', 'Unit', 'UNIT', true],
   ['payer_name', 'Penjamin', 'Penjamin', true],
-  ['doctor_name', 'Nama dokter', 'Nama Dokter', true],
+  ['doctor_name', 'Nama dokter', 'Nama Dokter', false],
   ['insurance', 'Total asuransi', 'Total Asuransi', false],
   ['billing', 'Total billing', 'Total Billing', false],
 ] as const;
@@ -26,7 +26,7 @@ type Source = { headers: string[]; rows: string[][] };
 type Visit = {
   registration: string; mrn: string | null; patient_name: string;
   admitted_on: string; discharged_on: string; unit: string;
-  payer_name: string; doctor_name: string; revenue: string | null;
+  payer_name: string; doctor_name: string | null; revenue: string | null;
 };
 type Issue = { row: number; reason: string };
 type ImportRow = Visit & { sourceRow: number };
@@ -99,8 +99,8 @@ function validate(source: Source, mapping: Mapping, workspace: string): Preview 
       const admitted_on = parseDate(get('admitted_on')), discharged_on = parseDate(get('discharged_on'));
       if (!registration || !patient_name) throw new Error('Nama pasien dan nomor registrasi wajib diisi');
       const unit = get('unit'), doctor_name = get('doctor_name');
-      if (!unit || !payer_name || !doctor_name) {
-        const missing = [[unit, 'Unit'], [payer_name, 'Penjamin'], [doctor_name, 'Nama dokter']]
+      if (!unit || !payer_name) {
+        const missing = [[unit, 'Unit'], [payer_name, 'Penjamin']]
           .filter(([value]) => !value).map(([, label]) => label);
         throw new Error('Kolom wajib kosong: ' + missing.join(', '));
       }
@@ -109,6 +109,7 @@ function validate(source: Source, mapping: Mapping, workspace: string): Preview 
         throw new Error('Isi kolom melebihi panjang yang diizinkan');
       }
       const insurance = amount(get('insurance')), billing = amount(get('billing'));
+      if (!doctor_name && insurance === null && billing === null) throw new Error('Nama dokter kosong dan tidak ada nominal billing atau asuransi');
       const key = registration.toLowerCase();
       if (seen.has(key)) {
         preview.fileDuplicates += 1;
@@ -117,7 +118,7 @@ function validate(source: Source, mapping: Mapping, workspace: string): Preview 
       }
       seen.add(key);
       preview.rows.push({ sourceRow: i + 1, registration, patient_name, admitted_on, discharged_on,
-        mrn: get('mrn') || null, unit, payer_name, doctor_name,
+        mrn: get('mrn') || null, unit, payer_name, doctor_name: doctor_name || null,
         revenue: insurance ?? billing });
     } catch (error) {
       preview.errors += 1;
@@ -273,7 +274,7 @@ export default function SimrsImport({ client, workspace }: {
               <th key={label} scope="col" className={label === 'Pendapatan' ? 'rt-num' : undefined}>{label}</th>)}</tr></thead>
             <tbody>{preview.rows.slice(0, 5).map(row => <tr key={row.registration}>
               <th scope="row">{row.patient_name}</th><td>{row.registration}</td><td>{row.discharged_on}</td>
-              <td>{row.unit}</td><td>{row.payer_name}</td><td>{row.doctor_name}</td>
+              <td>{row.unit}</td><td>{row.payer_name}</td><td>{row.doctor_name ?? '—'}</td>
               <td className="rt-num">{row.revenue === null ? '—' : 'Rp ' + numberFormat.format(Number(row.revenue))}</td>
             </tr>)}</tbody>
           </table>
