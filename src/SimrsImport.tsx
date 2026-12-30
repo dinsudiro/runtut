@@ -63,7 +63,7 @@ async function readSimrs(file: File): Promise<Source> {
 
 const months = [
   ['jan'], ['feb'], ['mar'], ['apr'], ['mei','may'], ['jun'], ['jul'],
-  ['agu','ags','aug'], ['sep'], ['okt','oct'], ['nov'], ['des','dec'],
+  ['agu','ags','aug'], ['sep'], ['okt','oct'], ['nov','nop'], ['des','dec'],
 ];
 
 function parseDate(value: string) {
