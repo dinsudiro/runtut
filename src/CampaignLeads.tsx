@@ -51,6 +51,9 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const [panel, setPanel] = useState<{ mode: 'profile' | 'edit' | 'history' | 'followup' | 'link'; id?: string }>();
+  const [confirmation, setConfirmation] = useState<{
+    payload: Record<string, unknown>; previous: string; next: string;
+  }>();
   const [visits, setVisits] = useState<Visit[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,10 +75,11 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
   const choose = (key: string, value: string) => setFilter(old => ({ ...old, [key]: value }));
   const show = (mode: NonNullable<typeof panel>['mode'], id?: string) => {
     if (!panel) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setError(''); setVisits([]); setPanel({ mode, id });
+    setError(''); setVisits([]); setConfirmation(undefined); setPanel({ mode, id });
     requestAnimationFrame(() => detailHeading.current?.focus());
   };
   const close = () => {
+    setConfirmation(undefined);
     setPanel(undefined);
     requestAnimationFrame(() => opener.current?.focus());
   };
@@ -84,7 +88,16 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
     setBusy(true); setError('');
     try {
       const r = await client.rpc('runtut_campaign_leads', { w: workspace, action, payload });
-      if (r.error) setError(r.error.message); else { if (action === 'link' || action === 'unlink') setVisits([]); else close(); setReload(x => x + 1); }
+      if (action === 'link' && r.error?.code === 'PT412') {
+        const d = JSON.parse(r.error.details) as { id: string; version: number; previous: string; next: string };
+        setConfirmation({ previous: d.previous, next: d.next,
+          payload: { ...payload, confirm_touchpoint_id: d.id, confirm_touchpoint_version: d.version } });
+      } else if (r.error) setError(r.error.message);
+      else {
+        setConfirmation(undefined);
+        if (action === 'link' || action === 'unlink') setVisits([]); else close();
+        setReload(x => x + 1);
+      }
     } catch { setError('Perubahan gagal disimpan.'); } finally { setBusy(false); }
   }
   function save(event: FormEvent<HTMLFormElement>) {
@@ -96,7 +109,7 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const f = new FormData(event.currentTarget);
-    setBusy(true); setError(''); setVisits([]);
+    setBusy(true); setError(''); setVisits([]); setConfirmation(undefined);
     try {
       const r = await client.rpc('hospitalops_patient_search_page_v2', {
         target_workspace: workspace, before_id: null, page_size: 25, search_text: String(f.get('name')).trim(),
@@ -201,6 +214,13 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
         <Button type="submit" loading={busy} disabled={busy} className="justify-self-start">Simpan Follow-up</Button>
       </form>}
       {panel.mode === 'link' && lead && <>
+        {confirmation && <section className="rt-notice space-y-2" data-tone="warning" aria-label="Konfirmasi penggantian Touch Point">
+          <p>Ganti Touch Point <strong>{confirmation.previous}</strong> menjadi <strong>{confirmation.next}</strong>?</p>
+          <div className="rt-actions">
+            <Button disabled={busy} loading={busy} onClick={() => void mutate('link', confirmation.payload)}>Ganti dan tautkan</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setConfirmation(undefined)}>Batal</Button>
+          </div>
+        </section>}
         {lead.visit_id && <p>Registrasi {lead.registration ?? '—'} · Pendapatan {money(lead.revenue)} <Button variant="secondary"  disabled={busy} onClick={() => void mutate('unlink', { id: lead.id })}>Lepas tautan</Button></p>}
         <form className="flex flex-wrap items-end gap-2" onSubmit={search}>
           <label className="rt-label">Nama pasien<input name="name" className={input} required minLength={2} defaultValue={lead.name} /></label>
