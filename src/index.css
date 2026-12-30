@@ -256,12 +256,29 @@ body:has(dialog[open]) { overflow:hidden; }
 .ui-buttonc[data-variant="secondary"] { box-shadow:inset 0 0 0 1px var(--control); }
 .runtut-submenu button { min-height:40px; }
 .rt-table-wrap:focus-visible,.plan-table-wrap:focus-visible,.analytics-scroll:focus-visible { outline-offset:-2px; }
-.visit-filters { display:grid; align-items:end; gap:12px; }
+.visit-filters { display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:start; container-type:inline-size; }
+.visit-search { position:relative; grid-column:1/-1; grid-row:1; z-index:1; min-width:0; }
+.visit-search svg { position:absolute; inset-inline-start:12px; top:50%; transform:translateY(-50%); pointer-events:none; }
+.visit-search .rt-input { width:100%; padding-inline-start:36px; }
 .visit-filter-toggle { min-height:40px; border-color:var(--control); }
+.visit-filter-details .visit-filter-toggle { display:flex; align-items:center; gap:8px; }
+.visit-filter-details { grid-area:2/1/span 2/-1; display:grid; pointer-events:none; }
+.visit-filter-details summary,.visit-filter-panel { pointer-events:auto; }
+.visit-filter-details::details-content { grid-column:1/-1; }
+.visit-filter-panel { margin-top:12px; }
+.visit-filter-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.visit-filter-submit { grid-column:3; grid-row:2; z-index:1; }
 .visit-filters > [role="alert"] { grid-column:1/-1; }
 @media(min-width:640px) {
-  .visit-filters:not(:has(details[open])) { grid-template-columns:minmax(0,1fr) auto auto; }
-  .visit-filters:not(:has(details[open])) details { padding:0; border:0; }
+  .visit-filters { grid-template-columns:minmax(0,1fr) auto auto; }
+  .visit-search { grid-column:1; }
+  .visit-filter-details { grid-area:1/1/span 2/-1; grid-template-columns:subgrid; }
+  .visit-filter-details summary { grid-column:2; }
+  .visit-filter-panel { grid-column:1/-1; margin-top:0; }
+  .visit-filter-submit { grid-row:1; }
+}
+@container (min-width:740px) {
+  .visit-filter-fields { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 @media(pointer:coarse) {
   .ui-buttonc[data-size="sm"],.ui-buttonc[data-size="md"] { --h:44px; }
