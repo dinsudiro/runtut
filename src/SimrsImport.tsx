@@ -19,6 +19,7 @@ const fields = [
   ['doctor_name', 'Nama dokter', 'Nama Dokter', false],
   ['insurance', 'Total asuransi', 'Total Asuransi', false],
   ['billing', 'Total billing', 'Total Billing', false],
+  ['mother_registration', 'Registrasi ibu (untuk bayi By Ny)', 'No.Reg Ibu', false],
 ] as const;
 type Field = typeof fields[number][0];
 type Mapping = Record<Field, number>;
@@ -30,7 +31,7 @@ type Visit = {
 };
 type Issue = { row: number; reason: string };
 type ImportRow = Visit & { sourceRow: number };
-type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; notes: Issue[] };
+type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; motherReview: number; notes: Issue[] };
 type SavedResult = { inserted: number; duplicates: number; excluded: number; confirmed: number; attempted: number };
 const numberFormat = new Intl.NumberFormat('id-ID');
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -83,16 +84,53 @@ function amount(value: string) {
   return Number(value) === 0 ? null : value;
 }
 
+const payerKey = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+const registrationKey = (value: string) => value.trim().toLowerCase();
+const newbornName = /^by\.?\s+ny(?:[.\s]|$)/i;
+
 function validate(source: Source, mapping: Mapping, workspace: string): Preview {
-  const preview: Preview = { rows: [], errors: 0, fileDuplicates: 0, serverDuplicates: 0, excluded: 0, notes: [] };
+  const preview: Preview = { rows: [], errors: 0, fileDuplicates: 0, serverDuplicates: 0, excluded: 0, motherReview: 0, notes: [] };
   const seen = new Set<string>();
+  const visitsByRegistration = new Map<string, string[][]>();
+  if (workspace === ummiWorkspaceId && mapping.mother_registration >= 0) {
+    for (const row of source.rows) {
+      const key = registrationKey(row[mapping.registration] ?? '');
+      if (!key) continue;
+      const matches = visitsByRegistration.get(key);
+      if (matches) matches.push(row);
+      else visitsByRegistration.set(key, [row]);
+    }
+  }
   source.rows.forEach((row, i) => {
     const get = (key: Field) => row[mapping[key]] ?? '';
     const payer_name = get('payer_name');
-    if (workspace === ummiWorkspaceId && excludedPayers.has(payer_name.trim().replace(/\s+/g, ' ').toLowerCase())) {
+    if (workspace === ummiWorkspaceId && excludedPayers.has(payerKey(payer_name))) {
       preview.excluded += 1;
       preview.notes.push({ row: i + 1, reason: 'Penjamin dikecualikan dari impor SIMRS' });
       return;
+    }
+    if (workspace === ummiWorkspaceId && newbornName.test(get('patient_name'))) {
+      const matches = visitsByRegistration.get(registrationKey(get('mother_registration')));
+      const mother = matches?.length === 1 ? matches[0] : undefined;
+      const maternalPayer = payerKey(mother?.[mapping.payer_name] ?? '');
+      const maternalName = mother?.[mapping.patient_name] ?? '';
+      const maternalAdmit = parseDate(mother?.[mapping.admitted_on] ?? '');
+      const maternalDischarge = parseDate(mother?.[mapping.discharged_on] ?? '');
+      const babyAdmit = parseDate(get('admitted_on'));
+      const isMatched = mother !== row && maternalName && !newbornName.test(maternalName) &&
+        normalize(mother?.[mapping.unit] ?? '') === 'rawatinap' &&
+        maternalPayer && maternalAdmit && maternalDischarge && babyAdmit &&
+        maternalAdmit <= babyAdmit && babyAdmit <= maternalDischarge;
+      if (!isMatched) {
+        preview.motherReview += 1;
+        preview.notes.push({ row: i + 1, reason: 'Perlu cek penjamin ibu: registrasi rawat inap persalinan belum cocok' });
+        return;
+      }
+      if (excludedPayers.has(maternalPayer)) {
+        preview.excluded += 1;
+        preview.notes.push({ row: i + 1, reason: 'Bayi By Ny dikecualikan: penjamin persalinan ibu BPJS' });
+        return;
+      }
     }
     try {
       const registration = get('registration'), patient_name = get('patient_name');
@@ -238,6 +276,9 @@ export default function SimrsImport({ client, workspace }: {
           </select>
         </label>)}
         </div>
+        {workspace === ummiWorkspaceId && <p className="text-muted">
+          Untuk bayi By Ny, petakan kolom registrasi persalinan ibu bila tersedia. Baris rawat inap ibu harus ada di file yang sama.
+        </p>}
         <Button variant={preview ? 'secondary' : 'primary'} type="button" disabled={busy || Boolean(missing)} onClick={check}>Validasi dan cek duplikat</Button>
       </section>}
       {status && <p role="status">{status}</p>}
@@ -247,6 +288,7 @@ export default function SimrsImport({ client, workspace }: {
         <dl className="simrs-summary">
           {([
             ['Siap disimpan', preview.rows.length, 'success'], ['Dikecualikan karena penjamin', preview.excluded, 'neutral'],
+            ['Perlu cek penjamin ibu', preview.motherReview, 'neutral'],
             ['Tidak valid', preview.errors, preview.errors ? 'danger' : 'neutral'], ['Duplikat file', preview.fileDuplicates, 'neutral'],
             ['Sudah ada', preview.serverDuplicates, 'neutral'],
           ] as const).map(([label, count, tone]) => <div className="rt-notice" data-tone={tone} key={label}>
