@@ -1,7 +1,7 @@
 import CampaignLeads from './CampaignLeads';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
-import { BadgeCheck, ClipboardList, Handshake, Menu, PanelLeftClose, PanelLeftOpen, Settings2, Target, X } from 'lucide-react';
+import { BadgeCheck, ClipboardList, Handshake, ListFilter, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings2, Target, X } from 'lucide-react';
 import { IconButton } from './components/affectui/icon-button-clean';
 import PayerCrm, { type PayerProfileTab } from './PayerCrm';
 import WorkspacePlan, { workspaceTargetKinds } from './WorkspacePlan';
@@ -440,6 +440,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
   const cursor = cursors[cursors.length - 1];
   const invalidRange = Boolean(draft.from && draft.to && draft.from > draft.to);
   const activeFilters = Object.values(filters).some(Boolean);
+  const advancedFilters = Boolean(filters.from || filters.to || filters.unit || filters.payerType);
   const fields = [
     { name: 'from', label: 'Tanggal keluar dari', type: 'date' },
     { name: 'to', label: 'Tanggal keluar sampai', type: 'date' },
@@ -452,43 +453,44 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
       setFilters({ ...draft, search: draft.search.trim() });
       setCursors([null]);
     }}>
-      <label className="block text-sm font-medium">
-        Cari kunjungan
-        <input type="search" className="rt-input mt-1 block w-full" maxLength={120}
+      <label className="visit-search">
+        <span className="sr-only">Cari kunjungan</span>
+        <Search size={16} aria-hidden="true" />
+        <input type="search" className="rt-input" maxLength={120}
           placeholder="Nama pasien, nomor RM, atau registrasi"
           value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })} />
       </label>
-      <details className="rounded-lg border border-line p-3" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
-        <summary className="visit-filter-toggle">Filter kunjungan{activeFilters ? ' · aktif' : ''}</summary>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {fields.map(({ name, label, type }) => <label key={name} className="block min-w-0 text-sm">
-            {label}
-            <input type={type} className="rt-input mt-1 block w-full min-w-0" maxLength={120}
-              value={draft[name]} onChange={(event) => setDraft({ ...draft, [name]: event.target.value })} />
-          </label>)}
-          {([
-            ['unit', 'Nama unit', options.data?.units ?? []],
-            ['payerType', 'Tipe Penjamin', options.data?.payer_types ?? []],
-          ] as const).map(([name, label, values]) => <label key={name} className="block min-w-0 text-sm">
-            {label}
-            <select className="rt-input mt-1 block w-full min-w-0" value={draft[name]}
-              disabled={options.pending || options.error}
-              onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}>
-              <option value="">Semua {name === 'unit' ? 'unit' : 'tipe penjamin'}</option>
-              {draft[name] && !values.includes(draft[name]) && <option value={draft[name]}>{draft[name]}</option>}
-              {values.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-          </label>)}
+      <details className="visit-filter-details" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
+        <summary className="visit-filter-toggle"><ListFilter size={16} aria-hidden="true" /> Filter{advancedFilters ? ' · aktif' : ''}</summary>
+        <div className="visit-filter-panel rt-card space-y-2">
+          <div className="visit-filter-fields">
+            {fields.map(({ name, label, type }) => <label key={name} className="block min-w-0 text-sm">
+              {label}
+              <input type={type} className="rt-input mt-1 block w-full min-w-0" maxLength={120}
+                value={draft[name]} onChange={(event) => setDraft({ ...draft, [name]: event.target.value })} />
+            </label>)}
+            {([
+              ['unit', 'Nama unit', options.data?.units ?? []],
+              ['payerType', 'Tipe Penjamin', options.data?.payer_types ?? []],
+            ] as const).map(([name, label, values]) => <label key={name} className="block min-w-0 text-sm">
+              {label}
+              <select className="rt-input mt-1 block w-full min-w-0" value={draft[name]}
+                disabled={options.pending || options.error}
+                onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}>
+                <option value="">Semua {name === 'unit' ? 'unit' : 'tipe penjamin'}</option>
+                {draft[name] && !values.includes(draft[name]) && <option value={draft[name]}>{draft[name]}</option>}
+                {values.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>)}
+          </div>
+          {options.pending && <p role="status" className="mt-2 text-sm">Memuat pilihan filter…</p>}
+          {options.error && <LoadError message="Pilihan filter gagal dimuat." retry={options.retry} />}
+          <Button type="button" variant="ghost" disabled={!activeFilters && !Object.values(draft).some(Boolean)}
+            onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setCursors([null]); }}>Reset</Button>
         </div>
-        {options.pending && <p role="status" className="mt-2 text-sm">Memuat pilihan filter…</p>}
-        {options.error && <LoadError message="Pilihan filter gagal dimuat." retry={options.retry} />}
       </details>
+      <Button className="visit-filter-submit" type="submit" variant="primary" disabled={invalidRange}>Terapkan</Button>
       {invalidRange && <p role="alert" className="rt-notice" data-tone="danger">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
-      <div className="rt-actions visit-filter-actions">
-        <Button type="submit" variant="primary" disabled={invalidRange}>Terapkan</Button>
-        {(activeFilters || Object.values(draft).some(Boolean)) && <Button type="button" variant="ghost"
-          onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setCursors([null]); }}>Reset</Button>}
-      </div>
     </form>
     <VisitPage key={JSON.stringify([filters, cursor])} client={client} workspace={workspace}
       canEdit={canEdit} onVisitChange={options.retry} filters={filters} cursor={cursor} pageNumber={cursors.length}
