@@ -1,0 +1,31 @@
+.leads-layout {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  align-items: start;
+}
+.leads-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem;
+}
+.leads-toolbar[hidden] {
+  display: none;
+}
+.leads-toolbar > label:first-child {
+  flex: 1 1 12rem;
+}
+.leads-detail h2:focus {
+  outline-offset: .25rem;
+}
+@media (max-width: 1279px) {
+  .leads-layout-open > .leads-list {
+    display: none;
+  }
+}
+@media (min-width: 1280px) {
+  .leads-layout-open {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  }
+}
