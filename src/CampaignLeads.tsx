@@ -49,12 +49,15 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
   const [filter, setFilter] = useState<Record<string, string>>({});
   const [filterOpen, setFilterOpen] = useState(false);
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  const visitSearch = useRef<HTMLInputElement>(null);
+  const confirmationHeading = useRef<HTMLParagraphElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const [panel, setPanel] = useState<{ mode: 'profile' | 'edit' | 'history' | 'followup' | 'link'; id?: string }>();
   const [confirmation, setConfirmation] = useState<{
     payload: Record<string, unknown>; previous: string; next: string;
   }>();
   const [visits, setVisits] = useState<Visit[]>([]);
+  const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -70,13 +73,15 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
     return () => abort.abort();
   }, [client, workspace, reload]);
   const lead = data?.leads.find(l => l.id === panel?.id);
+  const nextFollowup = data?.followups.filter(f => f.lead_id === lead?.id && f.due_at && !f.done_at)
+    .sort((a, b) => Date.parse(a.due_at!) - Date.parse(b.due_at!))[0];
   const campaign = (id: string) => data?.campaigns.find(c => c.id === id)?.code ?? '—';
   const pic = (id: string | null) => data?.profiles.find(p => p.id === id)?.name ?? '—';
   const choose = (key: string, value: string) => setFilter(old => ({ ...old, [key]: value }));
   const show = (mode: NonNullable<typeof panel>['mode'], id?: string) => {
     if (!panel) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setError(''); setVisits([]); setConfirmation(undefined); setPanel({ mode, id });
-    requestAnimationFrame(() => detailHeading.current?.focus());
+    setError(''); setVisits([]); setSearched(false); setConfirmation(undefined); setPanel({ mode, id });
+    requestAnimationFrame(() => (mode === 'link' ? visitSearch.current : detailHeading.current)?.focus());
   };
   const close = () => {
     setConfirmation(undefined);
@@ -92,10 +97,11 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
         const d = JSON.parse(r.error.details) as { id: string; version: number; previous: string; next: string };
         setConfirmation({ previous: d.previous, next: d.next,
           payload: { ...payload, confirm_touchpoint_id: d.id, confirm_touchpoint_version: d.version } });
+        requestAnimationFrame(() => confirmationHeading.current?.focus());
       } else if (r.error) setError(r.error.message);
       else {
         setConfirmation(undefined);
-        if (action === 'link' || action === 'unlink') setVisits([]); else close();
+        if (action === 'link' || action === 'unlink') show('profile', String(payload.id)); else close();
         setReload(x => x + 1);
       }
     } catch { setError('Perubahan gagal disimpan.'); } finally { setBusy(false); }
@@ -109,13 +115,13 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const f = new FormData(event.currentTarget);
-    setBusy(true); setError(''); setVisits([]); setConfirmation(undefined);
+    setBusy(true); setError(''); setVisits([]); setSearched(false); setConfirmation(undefined);
     try {
       const r = await client.rpc('hospitalops_patient_search_page_v2', {
         target_workspace: workspace, before_id: null, page_size: 25, search_text: String(f.get('name')).trim(),
         discharged_from: f.get('from') || null, discharged_to: f.get('to') || null, visit_unit: f.get('unit') || null, payer_type: null,
       }).returns<{ rows: Visit[] }>();
-      if (r.error) setError(r.error.message); else setVisits(r.data?.rows ?? []);
+      if (r.error) setError(r.error.message); else { setVisits(r.data?.rows ?? []); setSearched(true); }
     } catch { setError('Pencarian gagal.'); } finally { setBusy(false); }
   }
   const opts = (key: string, label: string, options: { id: string; name: string }[]) =>
@@ -177,16 +183,38 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
       </div>
       {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
       {lead && <nav className="runtut-tabs" aria-label="Detail Lead">
-        <button aria-current={(panel.mode === 'profile' || panel.mode === 'edit') ? 'page' : undefined} onClick={() => show('profile', lead.id)}>Profil Lead</button>
+        <button aria-current={(['profile', 'edit', 'link'].includes(panel.mode)) ? 'page' : undefined} onClick={() => show('profile', lead.id)}>Ringkasan</button>
         <button aria-current={(panel.mode === 'history' || panel.mode === 'followup') ? 'page' : undefined} onClick={() => show('history', lead.id)}>Jejak Follow-up</button>
-        {canLink && <button aria-current={(panel.mode === 'link') ? 'page' : undefined} onClick={() => show('link', lead.id)}>Konversi SIMRS</button>}
       </nav>}
-      {panel.mode === 'profile' && lead && <div className="space-y-3">
-        <dl className="grid gap-3 sm:grid-cols-2">{[
-          ['No. telepon', lead.phone], ['PIC', pic(lead.pic_id)], ['Campaign', campaign(lead.campaign_id)],
-          ['Layanan', lead.service], ['Minat', lead.interest], ['Status', lead.status],
+      {(panel.mode === 'profile' || panel.mode === 'link') && lead && <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {lead.phone && <a className="underline" href={'tel:' + lead.phone}>{lead.phone}</a>}
+          <Badge size="md" tone={tones[lead.interest] ?? 'neutral'}>{lead.interest}</Badge>
+          {lead.status !== 'Terkonversi' && <Badge size="md" tone={tones[lead.status] ?? 'neutral'}>{lead.status}</Badge>}
+        </div>
+        <dl className="grid gap-2 sm:grid-cols-2">{[
+          ['Campaign', data?.campaigns.find(c => c.id === lead.campaign_id)?.name ?? '—'],
+          ['Layanan diminati', lead.service], ['PIC', pic(lead.pic_id)],
         ].map(([label, value]) => <div key={label}><dt className="text-sm opacity-80">{label}</dt><dd>{value}</dd></div>)}</dl>
-        <Button variant="secondary"  onClick={() => show('edit', lead.id)}>Ubah profil</Button>
+        <div className="rt-actions">
+          <Button variant="secondary" disabled={busy} onClick={() => show('edit', lead.id)}>Ubah profil</Button>
+          <Button disabled={busy} onClick={() => show('followup', lead.id)}>Catat Follow-up</Button>
+        </div>
+        {nextFollowup && <p className="text-sm">Follow-up berikutnya · {time(nextFollowup.due_at)}{nextFollowup.next_action && ` · ${nextFollowup.next_action}`}</p>}
+        {canLink && <section className="rt-card space-y-2" aria-label="Konversi SIMRS">
+          <h3 className="font-semibold">Konversi SIMRS</h3>
+          {lead.visit_id ? <>
+            <p><Badge size="md" tone="success">Terkonversi</Badge> <strong>{money(lead.revenue)}</strong></p>
+            <p className="text-sm">Registrasi {lead.registration ?? '—'}</p>
+          </> : <p className="text-sm">Belum tertaut</p>}
+          <div className="rt-actions">
+            <Button variant="secondary" disabled={busy} aria-expanded={panel.mode === 'link'}
+              onClick={() => show(panel.mode === 'link' ? 'profile' : 'link', lead.id)}>
+              {panel.mode === 'link' ? 'Tutup pencarian' : lead.visit_id ? 'Ganti kunjungan' : 'Cari kunjungan SIMRS'}
+            </Button>
+            {lead.visit_id && <Button variant="ghost" disabled={busy} onClick={() => void mutate('unlink', { id: lead.id })}>Lepas tautan</Button>}
+          </div>
+        </section>}
       </div>}
       {panel.mode === 'history' && lead && <>
         <Button  onClick={() => show('followup', lead.id)}>+ Catat Follow-up</Button>
@@ -213,28 +241,34 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
         <label className="rt-label">Jatuh tempo (WIB)<input className={input} name="due_at" type="datetime-local" /></label>
         <Button type="submit" loading={busy} disabled={busy} className="justify-self-start">Simpan Follow-up</Button>
       </form>}
-      {panel.mode === 'link' && lead && <>
+      {panel.mode === 'link' && lead && canLink && <>
         {confirmation && <section className="rt-notice space-y-2" data-tone="warning" aria-label="Konfirmasi penggantian Touch Point">
-          <p>Ganti Touch Point <strong>{confirmation.previous}</strong> menjadi <strong>{confirmation.next}</strong>?</p>
+          <p ref={confirmationHeading} tabIndex={-1}>Ganti Touch Point <strong>{confirmation.previous}</strong> menjadi <strong>{confirmation.next}</strong>?</p>
           <div className="rt-actions">
             <Button disabled={busy} loading={busy} onClick={() => void mutate('link', confirmation.payload)}>Ganti dan tautkan</Button>
             <Button variant="ghost" disabled={busy} onClick={() => setConfirmation(undefined)}>Batal</Button>
           </div>
         </section>}
-        {lead.visit_id && <p>Registrasi {lead.registration ?? '—'} · Pendapatan {money(lead.revenue)} <Button variant="secondary"  disabled={busy} onClick={() => void mutate('unlink', { id: lead.id })}>Lepas tautan</Button></p>}
-        <form className="flex flex-wrap items-end gap-2" onSubmit={search}>
-          <label className="rt-label">Nama pasien<input name="name" className={input} required minLength={2} defaultValue={lead.name} /></label>
-          <label className="rt-label">Keluar dari<input className={input} name="from" type="date" /></label>
-          <label className="rt-label">Keluar sampai<input className={input} name="to" type="date" /></label>
-          <label className="rt-label">Unit<input className={input} name="unit" /></label>
-          <Button type="submit" variant="secondary" loading={busy} disabled={busy}>Cari SIMRS</Button>
+        <form className="space-y-2" onSubmit={search}>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="rt-label">Nama pasien<input ref={visitSearch} name="name" className={input} required minLength={2} defaultValue={lead.name} /></label>
+            <Button type="submit" variant="secondary" loading={busy} disabled={busy}>Cari SIMRS</Button>
+          </div>
+          <details>
+            <summary className="cursor-pointer text-sm">Filter tambahan</summary>
+            <div className="flex flex-wrap items-end gap-2 pt-2">
+              <label className="rt-label">Keluar dari<input className={input} name="from" type="date" /></label>
+              <label className="rt-label">Keluar sampai<input className={input} name="to" type="date" /></label>
+              <label className="rt-label">Unit<input className={input} name="unit" /></label>
+            </div>
+          </details>
         </form>
-        <Table key="simrs" columns={['Nama pasien', 'No. registrasi', 'Tanggal keluar', 'Unit', 'Penjamin', 'Pendapatan']} actions rows={visits.map(v => {
+        {searched && <Table key="simrs" columns={['Nama pasien', 'No. registrasi', 'Tanggal keluar', 'Pendapatan', 'Unit', 'Penjamin']} actions rows={visits.map(v => {
           const taken = data?.leads.some(l => l.id !== lead.id && String(l.visit_id) === String(v.id));
           const current = String(lead.visit_id) === String(v.id);
-          return { id: v.id, cells: [v.patient_name, v.registration, v.discharged_on, v.unit, v.payer_name, v.revenue],
+          return { id: v.id, cells: [v.patient_name, v.registration, v.discharged_on, v.revenue, v.unit, v.payer_name],
             action: taken ? 'Sudah tertaut' : current ? 'Kunjungan terpilih' : <Button variant="secondary"  disabled={busy} onClick={() => void mutate('link', { id: lead.id, visit_id: String(v.id) })}>Tautkan</Button> };
-        })} />
+        })} />}
       </>}
     </section>}
     </div>
