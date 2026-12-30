@@ -1,3 +1,4 @@
+import CampaignLeads from './CampaignLeads';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { BadgeCheck, ClipboardList, Handshake, Menu, PanelLeftClose, PanelLeftOpen, Settings2, Target, X } from 'lucide-react';
@@ -501,6 +502,7 @@ const workspacePages = [
   ['visits', 'Kunjungan'],
   ['claims', 'Approval'],
   ['crm', 'CRM Penjamin'],
+  ['leads', 'Leads Campaign Ads'],
   ['reference', 'Setup Referensi'],
 ] as const;
 type WorkspacePage = typeof workspacePages[number][0];
@@ -573,7 +575,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const visiblePages = workspacePages.filter(([key]) =>
     key === 'reference' ? allowed.references || access.admin
     : key === 'visits' ? allowed.visits || allowed.import
-    : key === 'claims' ? allowed.approvals : allowed[key]);
+    : key === 'claims' ? allowed.approvals : key === 'leads' ? allowed.crm : allowed[key]);
   const active = visiblePages.some(([key]) => key === page) ? page : visiblePages[0]?.[0];
   if (!active) return <div className="runtut-content"><p>Belum ada fitur yang diizinkan untuk akun ini.</p>{account}</div>;
   const claimsOpen = active === 'claims';
@@ -590,14 +592,14 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       ...(allowed.references ? references : []),
       ...(access.admin ? [['rbac', 'Kelola Anggota Tim'] as const] : []),
     ], referenceView, setReferenceKind),
-    crm: [],
+    crm: [], leads: [],
   };
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
   const menuIcons = {
     plan: Target, visits: ClipboardList, claims: BadgeCheck,
-    crm: Handshake, reference: Settings2,
+    crm: Handshake, leads: Target, reference: Settings2,
   };
-  const mobileLabels = { plan: 'Target', visits: 'Kunjungan', claims: 'Approval', crm: 'CRM', reference: 'Setup' };
+  const mobileLabels = { plan: 'Target', visits: 'Kunjungan', claims: 'Approval', crm: 'CRM', leads: 'Leads', reference: 'Setup' };
   const RailIcon = rail ? PanelLeftOpen : PanelLeftClose;
   const navigation = (compact = false) => <>
       {!compact && <label className="runtut-workspace-picker">
@@ -677,7 +679,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       </div>
     </dialog>
     <section id="runtut-main-content" tabIndex={-1} className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
-    {active === 'plan' ? activePlan === 'analytics'
+    {active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} /> : active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
       onSelect={value => { setPayerTab('Profil Mitra'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} /> : claimsOpen ? <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
