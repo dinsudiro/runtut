@@ -51,8 +51,12 @@ export default function PayerBulk({ client, workspace, onSaved }: {
       const workbook = parser.read(await file.arrayBuffer(), { type: 'array', cellFormula: false });
       const draft = parsePayerSheet(Object.values(workbook.Sheets).map(sheet =>
         parser.utils.sheet_to_json(sheet, { header: 1, range: 0, defval: null })));
-      const roster = await client.rpc('hospitalops_pic_members', { target_workspace: workspace }).returns<Account[]>();
-      setAccounts(roster.data ?? []); setPreview(draft);
+      const [roster, profiles] = await Promise.all([
+        client.rpc('hospitalops_pic_members', { target_workspace: workspace }).returns<Account[]>(),
+        client.rpc('runtut_reference_pic_profiles', { w: workspace }).returns<(Account & { user_id: string | null })[]>(),
+      ]);
+      if (roster.error || profiles.error) throw new Error('Daftar PIC gagal dimuat.');
+      setAccounts([...(roster.data ?? []), ...(profiles.data ?? []).filter(profile => !profile.user_id)]); setPreview(draft);
     } catch (e) { setError(e instanceof Error ? e.message : 'File gagal dibaca.'); }
     finally { setBusy(false); }
   }

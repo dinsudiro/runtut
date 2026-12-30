@@ -39,6 +39,7 @@ type Visit = {
   pic_utama?: string | null;
   pic_override?: string | null;
   pic_user_id?: string | null;
+  pic_profile_id?: string | null;
   pic_assignment?: { user_id: string | null; name: string | null; source: string } | null;
   can_edit_attribution?: boolean | null;
   my_pic_claim?: 'pending' | 'approved' | 'rejected' | null;
@@ -99,7 +100,7 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
   const [affiliate, setAffiliate] = useState<Affiliate | null>(() =>
     visit.ucc_affiliate_id && visit.ucc_affiliate_name
       ? { id: visit.ucc_affiliate_id, affiliate_name: visit.ucc_affiliate_name } : null);
-  const [pic, setPic] = useState(visit.pic_user_id ?? (visit.pic_override ? 'legacy' : ''));
+  const [pic, setPic] = useState(visit.pic_profile_id ?? visit.pic_user_id ?? (visit.pic_override ? 'legacy' : ''));
   const [staffAffiliates, setStaffAffiliates] = useState<Affiliate[]>([]);
   const [conflict, setConflict] = useState(false);
   const [payerName, setPayerName] = useState(visit.payer_name ?? '');
@@ -207,7 +208,7 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
     </label>)}</fieldset>}
     <fieldset className="rt-card space-y-3">
       <legend className="px-1 font-semibold">Atribusi</legend>
-    {canManage && <PicAccountSelect client={client} workspace={workspace} label="PIC Kunjungan"
+    {canManage && <PicAccountSelect client={client} workspace={workspace} label="PIC Kunjungan" includeProfiles
       value={pic} legacyName={visit.pic_user_id ? null : visit.pic_override} emptyLabel="Ikuti PIC otomatis"
       disabled={pending} onChange={setPic} />}
     <TouchpointPicker client={client} workspace={workspace} selected={visit.touchpoint} disabled={pending} />

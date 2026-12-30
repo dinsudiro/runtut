@@ -9,10 +9,11 @@ type Member = { id: string; name: string };
 
 export type PlanPicProfile = { id: string; name: string; user_id: string | null };
 
-export function PicAccountSelect({ client, workspace, value, legacyName, label, disabled, emptyLabel, onChange, profiles = [] }: Scope & {
+export function PicAccountSelect({ client, workspace, value, legacyName, label, disabled, emptyLabel, onChange, profiles = [], includeProfiles = false }: Scope & {
   value: string; legacyName?: string | null; label: string; disabled?: boolean;
-  profiles?: PlanPicProfile[]; emptyLabel: string; onChange: (value: string) => void;
+  includeProfiles?: boolean; profiles?: PlanPicProfile[]; emptyLabel: string; onChange: (value: string) => void;
 }) {
+  const [references, setReferences] = useState<PlanPicProfile[]>([]);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState(false);
   const [attempt, retry] = useState(0);
@@ -21,26 +22,29 @@ export function PicAccountSelect({ client, workspace, value, legacyName, label, 
     setMembers(null); setError(false);
     void (async () => {
       try {
-        const result = await client.rpc('hospitalops_pic_members', { target_workspace: workspace })
-          .returns<Member[]>().abortSignal(abort.signal);
+        const [result, reference] = await Promise.all([
+          client.rpc('hospitalops_pic_members', { target_workspace: workspace }).returns<Member[]>().abortSignal(abort.signal),
+          includeProfiles ? client.rpc('runtut_reference_pic_profiles', { w: workspace }).returns<PlanPicProfile[]>().abortSignal(abort.signal) : null,
+        ]);
         if (abort.signal.aborted) return;
-        if (result.error || !result.data) setError(true);
-        else setMembers(result.data);
+        if (result.error || !result.data || reference?.error) setError(true);
+        else { setMembers(result.data); setReferences(reference?.data ?? []); }
       } catch { if (!abort.signal.aborted) setError(true); }
     })();
     return () => abort.abort();
-  }, [client, workspace, attempt]);
-  const profileOptions = profiles.filter(p => !p.user_id || value === 'profile:' + p.id);
+  }, [client, workspace, attempt, includeProfiles]);
+  const profileValue = (id: string) => includeProfiles ? id : 'profile:' + id;
+  const profileOptions = (includeProfiles ? references : profiles).filter(p => !p.user_id || value === profileValue(p.id));
   return <div className="space-y-1">
     <label className="rt-label">{label}
       <select className="rt-input mt-1 block w-full" value={value}
         disabled={disabled || !members} onChange={(event) => onChange(event.target.value)}>
         <option value="">{emptyLabel}</option>
         {legacyName && <option value="legacy">{legacyName} · Belum tertaut ke akun</option>}
-        {value && value !== 'legacy' && !members?.some((m) => m.id === value) && !profileOptions.some(p => 'profile:' + p.id === value) &&
+        {value && value !== 'legacy' && !members?.some((m) => m.id === value) && !profileOptions.some(p => profileValue(p.id) === value) &&
           <option value={value}>Akun PIC tersimpan</option>}
         {members?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-        {profileOptions.map(p => <option key={p.id} value={'profile:' + p.id}>
+        {profileOptions.map(p => <option key={p.id} value={profileValue(p.id)}>
           {p.name}{p.user_id ? '' : ' · Belum terhubung'}
         </option>)}
       </select>

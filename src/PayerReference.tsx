@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { PicAccountSelect } from './PicAccounts';
 import PayerBulk from './PayerBulk';
 
-type PicReference = { name_key: string; pic_name: string | null; pic_user_id: string | null };
+type PicReference = { name_key: string; pic_name: string | null; pic_user_id: string | null; pic_profile_id: string | null };
 const typeKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 type Reference = { payer_key: string; payer_name: string; payer_type: string | number | null };
@@ -80,7 +80,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
         const map = new Map<string, PicReference>();
         for (let start = 0; !abort.signal.aborted; start += 500) {
           const { data, error } = await client.from('hospitalops_payer_type_pic_references')
-            .select('name_key,pic_name,pic_user_id').eq('workspace_id', workspace).order('name_key')
+            .select('name_key,pic_name,pic_user_id,pic_profile_id').eq('workspace_id', workspace).order('name_key')
             .range(start, start + 499).returns<PicReference[]>().abortSignal(abort.signal);
           if (error || !data) throw error ?? new Error('Missing PIC references');
           for (const entry of data) map.set(entry.name_key, entry);
@@ -167,8 +167,8 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
             }} />
         </label>
         {kind === 'payer' && <div>
-          <PicAccountSelect client={client} workspace={workspace} label="PIC Utama"
-            value={picDraft ?? picByType?.get(typeKey(type))?.pic_user_id ?? (picByType?.get(typeKey(type))?.pic_name ? 'legacy' : '')}
+          <PicAccountSelect client={client} workspace={workspace} label="PIC Utama" includeProfiles
+            value={picDraft ?? picByType?.get(typeKey(type))?.pic_profile_id ?? picByType?.get(typeKey(type))?.pic_user_id ?? (picByType?.get(typeKey(type))?.pic_name ? 'legacy' : '')}
             legacyName={picByType?.get(typeKey(type))?.pic_user_id ? null : picByType?.get(typeKey(type))?.pic_name}
             disabled={saving || !type.trim() || !picByType} emptyLabel="Belum ditetapkan" onChange={setPicDraft} />
           <p className="mt-1 text-xs text-muted">Berlaku untuk semua penjamin dengan tipe ini.</p>
