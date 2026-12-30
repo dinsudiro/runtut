@@ -29,3 +29,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   }
 }
+.leads-table-wrap { max-width: 100%; }
+.leads-table { white-space: nowrap; }
+.leads-table th[scope="row"] { color: var(--ink); }
+.leads-name { color: var(--link); }
