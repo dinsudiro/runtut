@@ -91,26 +91,32 @@ export default function PayerBulk({ client, workspace, onSaved }: {
     } catch { setError('Impor gagal. Periksa izin dan format file, lalu coba lagi.'); }
     finally { setBusy(false); }
   }
-  return <details className="space-y-3 rounded-lg border border-line p-3">
-    <summary className="visit-filter-toggle">Impor Penjamin dari Excel</summary>
+  return <section className="rt-card space-y-3" aria-label="Impor Excel Penjamin">
+    <h3 className="font-semibold">Impor Excel Penjamin</h3>
     <label className="rt-label">File Setup Referensi (.xlsx)
-      <input type="file" accept=".xlsx" disabled={busy} onChange={e => {
+      <input className="rt-input w-full min-w-0" type="file" accept=".xlsx" disabled={busy} onChange={e => {
         const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void read(file);
       }} />
     </label>
+    {busy && !preview && <p role="status">Membaca file…</p>}
     {preview && <div className="space-y-2 text-sm">
       <p>{preview.entries.length} penjamin unik. {preview.duplicates} duplikat identik dilewati.</p>
       <p>Impor menambah penjamin baru dan memperbarui tipe penjamin yang sudah ada.</p>
-      <ul className="max-h-40 space-y-1 overflow-auto rounded border p-2 border-line" aria-label="Pratinjau penjamin">
-        {preview.entries.map(row => <li key={key(row.name)}>{row.name} · {row.payer_type}{row.pic && row.pic !== '-' ? ' · ' + row.pic : ''}</li>)}
-      </ul>
+      <div className="rt-table-wrap max-h-56 overflow-auto" tabIndex={0} aria-label="Pratinjau penjamin">
+        <table className="rt-table">
+          <thead><tr><th scope="col">Penjamin</th><th scope="col">Tipe Penjamin</th><th scope="col">PIC Utama</th></tr></thead>
+          <tbody>{preview.entries.map(row => <tr key={key(row.name)}>
+            <th scope="row">{row.name}</th><td>{row.payer_type}</td><td>{row.pic || '—'}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
       {picGroups.size > 0 && <label className="flex items-start gap-2">
         <input type="checkbox" checked={applyPic} disabled={busy || !matched.size} onChange={e => setApplyPic(e.target.checked)} />
         Perbarui PIC Utama pada {matched.size} tipe dengan nama akun yang cocok. {picGroups.size - matched.size} tipe lainnya dilewati.
       </label>}
       <Button variant="primary" type="button" disabled={busy} onClick={() => void save()}>{busy ? 'Menyimpan…' : 'Simpan impor'}</Button>
     </div>}
-    {result && <p role="status" className="text-sm">{result.added} penjamin baru, {result.updated} tipe diperbarui, {result.skipped} tanpa perubahan tipe. {result.pic} PIC per tipe diperbarui.</p>}
+    {result && <p role="status" className="rt-notice" data-tone="success">{result.added} penjamin baru, {result.updated} tipe diperbarui, {result.skipped} tanpa perubahan tipe. {result.pic} PIC per tipe diperbarui.</p>}
     {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
-  </details>;
+  </section>;
 }
