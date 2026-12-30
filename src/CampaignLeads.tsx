@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import './campaign-leads.css';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-type Lead = { id: string; name: string; phone: string; service: string; interest: string; campaign_id: string; pic_id: string | null; stage: string; status: string; created_at: string; visit_id: string | null; revenue: number | null; registration: string | null };
+type Lead = { id: string; name: string; phone: string; service: string; interest: string; campaign_id: string; pic_id: string | null; stage: string; status: string; received_on: string | null; visit_id: string | null; revenue: number | null; registration: string | null };
 type Followup = { id: string; lead_id: string; actor: string | null; channel: string; outcome: string; note: string; next_action: string | null; due_at: string | null; done_at: string | null; created_at: string };
 type Visit = { id: string; patient_name: string; registration: string | null; discharged_on: string | null; unit: string | null; payer_name: string | null; revenue: number | null };
 type Data = { leads: Lead[]; followups: Followup[]; campaigns: { id: string; code: string; name: string }[]; profiles: { id: string; name: string }[] };
 type Row = { id: string; cells: (string | number | null)[]; action?: React.ReactNode; display?: Record<number, React.ReactNode> };
 const money = (value: number | null) => value == null ? '—' : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 }).format(value);
 const time = (value: string | null) => value ? new Date(value).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short' }) : '—';
+const leadDate = (value: string | null) => value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z')) : 'Perlu cek';
 const input = 'rt-input';
 const tones: Record<string, BadgeTone> = {
   Terkonversi: 'success', Selesai: 'success', Terjadwal: 'info',
@@ -18,8 +19,8 @@ const tones: Record<string, BadgeTone> = {
   Hot: 'danger', Warm: 'warning',
 };
 
-function Table({ columns, rows, actions = false, desc = true }: { columns: string[]; rows: Row[]; actions?: boolean; desc?: boolean }) {
-  const [sort, setSort] = useState({ index: 0, desc });
+function Table({ columns, rows, actions = false, desc = true, initialColumn = 0 }: { columns: string[]; rows: Row[]; actions?: boolean; desc?: boolean; initialColumn?: number }) {
+  const [sort, setSort] = useState({ index: initialColumn, desc });
   const sorted = [...rows].sort((a, b) => {
     const x = a.cells[sort.index], y = b.cells[sort.index];
     if (x == null || y == null) return x == null ? y == null ? 0 : 1 : -1;
@@ -135,7 +136,20 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
   const leads = data?.leads.filter(l => (!filter.q || (l.name + ' ' + l.phone).toLowerCase().includes(filter.q.toLowerCase()))
     && (!filter.campaign || l.campaign_id === filter.campaign) && (!filter.pic || l.pic_id === filter.pic)
     && (!filter.service || l.service === filter.service) && (!filter.interest || l.interest === filter.interest)
-    && (!filter.status || l.status === filter.status) && (!filter.month || (tab !== 'Daftar Lead' || l.created_at.startsWith(filter.month)))) ?? [];
+    && (!filter.status || l.status === filter.status)
+    && (tab === 'Agenda Follow-up' || ((!filter.month || l.received_on?.startsWith(filter.month))
+      && (!filter.dateStatus || (filter.dateStatus === 'Perlu cek' ? !l.received_on : Boolean(l.received_on)))))) ?? [];
+  const campaignTotals = new Map<string, { leads: number; converted: number; revenue: number; review: number }>();
+  for (const item of leads) {
+    const totals = campaignTotals.get(item.campaign_id) ?? { leads: 0, converted: 0, revenue: 0, review: 0 };
+    totals.leads++;
+    if (!item.received_on) totals.review++;
+    if (item.visit_id) {
+      totals.converted++;
+      totals.revenue += item.revenue ?? 0;
+    }
+    campaignTotals.set(item.campaign_id, totals);
+  }
   const leadMap = new Map(leads.map(l => [l.id, l]));
   const followups = data?.followups.filter(f => leadMap.has(f.lead_id) && (!filter.channel || f.channel === filter.channel)
     && (!filter.outcome || f.outcome === filter.outcome) && (tab !== 'Agenda Follow-up' || Boolean(f.due_at) && (!filter.agenda || agendaStatus(f) === filter.agenda))
@@ -144,7 +158,7 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
   return <div className="min-w-0 space-y-4">
     <div className={'leads-layout' + (panel ? ' leads-layout-open' : '')}>
       <section className="leads-list min-w-0 space-y-3" aria-label="Daftar dan agenda leads">
-    <nav className="runtut-tabs" aria-label="Leads Campaign Ads">{['Daftar Lead', 'Agenda Follow-up'].map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
+    <nav className="runtut-tabs" aria-label="Leads Campaign Ads">{['Daftar Lead', 'Agenda Follow-up', 'Rekap Campaign'].map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
     {error && !panel && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
         <div className="leads-toolbar">
       <label className="rt-label">Cari lead<input className={input} value={filter.q ?? ''} onChange={e => choose('q', e.target.value)} placeholder="Nama atau nomor telepon" /></label>
@@ -153,7 +167,8 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
           <Button  onClick={() => show('edit')}>+ Tambah Lead</Button>
         </div>
         <section id="leads-filters" className="leads-toolbar rt-card" hidden={!filterOpen} aria-label="Filter lead">
-      <label className="rt-label">Periode<input type="month" className={input} value={filter.month ?? ''} onChange={e => choose('month', e.target.value)} /></label>
+      <label className="rt-label">{tab === 'Agenda Follow-up' ? 'Periode follow-up' : 'Periode lead masuk'}<input type="month" className={input} value={filter.month ?? ''} onChange={e => choose('month', e.target.value)} /></label>
+      {tab !== 'Agenda Follow-up' && opts('dateStatus', 'Status tanggal lead', values(['Tercatat', 'Perlu cek']))}
       {opts('campaign', 'Campaign', data?.campaigns.map(c => ({ id: c.id, name: c.code })) ?? [])}
       {opts('service', 'Layanan', values([...new Set(data?.leads.map(l => l.service))].sort()))}
       {opts('interest', 'Minat', values(interests))}{opts('status', 'Status lead', values(stages))}
@@ -164,10 +179,15 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
         </section>
     {!data && !error && <p role="status">Memuat lead…</p>}
     {data && (tab === 'Daftar Lead' ?
-      <Table key={tab} desc={false} columns={['Lead', 'Campaign / Layanan', 'Minat', 'Follow-up', 'Status', 'Pendapatan']}
-        rows={leads.map(l => ({ id: l.id, cells: [l.name, campaign(l.campaign_id) + ' · ' + l.service, l.interest,
+      <Table key={tab} initialColumn={1} columns={['Lead', 'Tanggal Lead Masuk', 'Campaign / Layanan', 'Minat', 'Follow-up', 'Status', 'Pendapatan']}
+        rows={leads.map(l => ({ id: l.id, cells: [l.name, l.received_on, campaign(l.campaign_id) + ' · ' + l.service, l.interest,
           data.followups.find(f => f.lead_id === l.id && f.due_at && !f.done_at)?.due_at ?? null, l.status, l.revenue],
-          display: { 0: <button className="leads-name text-left font-semibold underline" onClick={() => show('profile', l.id)}>{l.name}<span className="block text-xs font-normal opacity-80">{l.phone}</span></button> },
+          display: { 1: l.received_on ? leadDate(l.received_on) : <Badge size="md" tone="warning">Perlu cek</Badge>, 0: <button className="leads-name text-left font-semibold underline" onClick={() => show('profile', l.id)}>{l.name}<span className="block text-xs font-normal opacity-80">{l.phone}</span></button> },
+        }))} /> : tab === 'Rekap Campaign' ?
+      <Table key={tab} desc={false} columns={['Campaign', 'Lead', 'Terkonversi', ...(canLink ? ['Pendapatan'] : []), 'Perlu cek']}
+        rows={[...campaignTotals].map(([id, totals]) => ({
+          id, cells: [data.campaigns.find(c => c.id === id)?.name ?? campaign(id), totals.leads, totals.converted,
+            ...(canLink ? [totals.revenue] : []), totals.review],
         }))} /> :
       <Table key={tab} desc={tab !== 'Agenda Follow-up'} actions={tab === 'Agenda Follow-up'}
         columns={tab === 'Jejak Follow-up' ? ['Waktu', 'Lead', 'Petugas', 'Kanal', 'Hasil', 'Catatan', 'Tindak lanjut'] : ['Jatuh tempo', 'Lead', 'Minat', 'Campaign', 'PIC', 'Aksi berikutnya', 'Status']}
@@ -194,7 +214,7 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
         </div>
         <dl className="grid gap-2 sm:grid-cols-2">{[
           ['Campaign', data?.campaigns.find(c => c.id === lead.campaign_id)?.name ?? '—'],
-          ['Layanan diminati', lead.service], ['PIC', pic(lead.pic_id)],
+          ['Tanggal Lead Masuk', leadDate(lead.received_on)], ['Layanan diminati', lead.service], ['PIC', pic(lead.pic_id)],
         ].map(([label, value]) => <div key={label}><dt className="text-sm opacity-80">{label}</dt><dd>{value}</dd></div>)}</dl>
         <div className="rt-actions">
           <Button variant="secondary" disabled={busy} onClick={() => show('edit', lead.id)}>Ubah profil</Button>
@@ -225,6 +245,7 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
       </>}
       {panel.mode === 'edit' && <form key={lead?.id ?? 'new'} className="grid gap-2 sm:grid-cols-2" onSubmit={save}>
         <label className="rt-label">Nama<input className={input} name="name" required maxLength={160} defaultValue={lead?.name} /></label>
+        <label className="rt-label">Tanggal Lead Masuk<input className={input} name="received_on" type="date" required={!lead} defaultValue={lead?.received_on ?? ''} /></label>
         <label className="rt-label">No. telepon<input className={input} name="phone" type="tel" required maxLength={40} defaultValue={lead?.phone} /></label>
         <label className="rt-label">Layanan diminati<input className={input} name="service" required maxLength={160} defaultValue={lead?.service} /></label>
         <label className="rt-label">Minat<select className={input} name="interest" defaultValue={lead?.interest ?? 'Warm'}>{interests.map(x => <option key={x}>{x}</option>)}</select></label>
