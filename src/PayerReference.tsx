@@ -141,16 +141,26 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     }
   }
 
+  const [importOpen, setImportOpen] = useState(false);
+
   return <section className="space-y-5" aria-label="Setup Referensi">
-    <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
-      <label className="text-sm">Cari referensi {config.label}
-        <input type="search" className="rt-input mt-1 block" value={draft} maxLength={250}
-          onChange={(event) => setDraft(event.target.value)} />
-      </label>
-      <Button variant="secondary" type="submit">Cari</Button>
-    </form>
-    <Button ref={editor.addButtonRef} type="button" onClick={() => { reset(); setMessage(''); editor.show(); }}>Tambah {config.label}</Button>
-    {kind === 'payer' && <PayerBulk client={client} workspace={workspace} onSaved={() => setRefresh(value => value + 1)} />}
+    <div className="rt-toolbar justify-between">
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
+        <label className="text-sm">Cari referensi {config.label}
+          <input type="search" className="rt-input mt-1 block max-w-full" value={draft} maxLength={250}
+            onChange={(event) => setDraft(event.target.value)} />
+        </label>
+        <Button variant="secondary" type="submit">Cari</Button>
+      </form>
+      <div className="rt-actions">
+        {kind === 'payer' && <Button variant="secondary" type="button" aria-expanded={importOpen} aria-controls="payer-import-panel"
+          onClick={() => setImportOpen(open => !open)}>Impor Excel</Button>}
+        <Button ref={editor.addButtonRef} type="button" onClick={() => { reset(); setMessage(''); editor.show(); }}>Tambah {config.label}</Button>
+      </div>
+    </div>
+    {kind === 'payer' && <div id="payer-import-panel" hidden={!importOpen}>
+      <PayerBulk client={client} workspace={workspace} onSaved={() => setRefresh(value => value + 1)} />
+    </div>}
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {editor.open && <form ref={editor.formRef} className="space-y-3 rounded-lg border border-line p-3" onSubmit={save}>
       <h3 className="font-semibold">{editing ? 'Ubah ' + config.classification : 'Tambah referensi ' + config.label}</h3>
