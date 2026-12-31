@@ -540,35 +540,30 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const [approvalView, setApprovalView] = useState<RequestStatus>('pending');
   const [payer, setPayer] = useState<string | null>(null);
   const [payerTab, setPayerTab] = useState<PayerProfileTab>('Profil Mitra');
-  const request = useCallback(async (signal: AbortSignal) => {
-    const claim = await client.rpc('runtut_claim_workspace_owner').abortSignal(signal);
-    if (claim.error) return { data: null, error: claim.error };
-    const membershipClaim = await client.rpc('runtut_claim_team_membership').abortSignal(signal);
-    if (membershipClaim.error) return { data: null, error: membershipClaim.error };
-    return client.from('hospitalops_workspace_members')
-      .select('role,hospitalops_workspaces(id,name)').order('workspace_id').returns<Membership[]>().abortSignal(signal);
-  }, [client]);
+  const request = useCallback((signal: AbortSignal) => client.rpc('runtut_workspace_bootstrap')
+    .returns<{ memberships: Membership[]; initial_access: WorkspaceAccess | null }>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
-  const workspaces = data?.filter(item => item.hospitalops_workspaces?.name !== 'Runtut Demo Sintetis');
+  const workspaces = data?.memberships;
   const membership = workspaces?.find(item => item.hospitalops_workspaces?.id === chosen) ?? workspaces?.[0];
   const workspace = membership?.hospitalops_workspaces;
   const workspaceId = workspace?.id;
   const [accessResult, setAccessResult] = useState<{ id: string; access: WorkspaceAccess | null }>();
   const [accessVersion, reloadAccess] = useState(0);
+  const useInitialAccess = !chosen && accessVersion === 0;
   useEffect(() => {
-    if (!workspaceId) return;
+    if (!workspaceId || useInitialAccess) return;
     const abort = new AbortController();
     void Promise.resolve(client.rpc('runtut_feature_access', { w: workspaceId })
       .returns<WorkspaceAccess>().abortSignal(abort.signal)).then(result => {
       if (!abort.signal.aborted) setAccessResult({ id: workspaceId, access: result.error ? null : result.data });
     }).catch(() => { if (!abort.signal.aborted) setAccessResult({ id: workspaceId, access: null }); });
     return () => abort.abort();
-  }, [client, workspaceId, accessVersion]);
+  }, [client, workspaceId, accessVersion, useInitialAccess]);
   if (pending) return <LoadingRows label="Memuat workspace…" />;
   if (error) return <div className="runtut-content"><LoadError message="Workspace gagal dimuat." retry={retry} />{account}</div>;
   if (!workspace) return <div className="runtut-content"><p>Akun ini belum punya akses ke workspace.</p>{account}</div>;
-  if (accessResult?.id !== workspace.id) return <LoadingRows label="Memuat izin fitur…" />;
-  const access = accessResult.access;
+  if (!useInitialAccess && accessResult?.id !== workspace.id) return <LoadingRows label="Memuat izin fitur…" />;
+  const access = useInitialAccess ? data?.initial_access : accessResult?.access;
   if (!access) return <div className="runtut-content"><LoadError message="Izin fitur gagal dimuat." retry={() => reloadAccess(n => n + 1)} />{account}</div>;
   const canEdit = membership?.role === 'owner';
   const allowed = access.features;
