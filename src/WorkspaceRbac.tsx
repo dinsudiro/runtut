@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Button } from './components/affectui/button-clean';
 
 export const features = [
-  ['plan', 'My Workspace'], ['visits', 'Kunjungan'], ['import', 'Impor Excel SIMRS'],
+  ['space', 'Ruang Kerja'], ['plan', 'Target & Analitik'], ['visits', 'Kunjungan'], ['import', 'Impor Excel SIMRS'],
   ['approvals', 'Approval'], ['crm', 'CRM Penjamin'], ['references', 'Setup Referensi'],
 ] as const;
 const roles = [

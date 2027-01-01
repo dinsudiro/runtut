@@ -1,7 +1,7 @@
 import CampaignLeads from './CampaignLeads';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
-import { BadgeCheck, ClipboardList, Handshake, ListFilter, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings2, Target, X } from 'lucide-react';
+import { BadgeCheck, Briefcase, ClipboardList, Handshake, ListFilter, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings2, Target, X } from 'lucide-react';
 import { IconButton } from './components/affectui/icon-button-clean';
 import PayerCrm, { type PayerProfileTab } from './PayerCrm';
 import WorkspacePlan, { workspaceTargetKinds } from './WorkspacePlan';
@@ -11,11 +11,13 @@ import type { PlanKind } from './workspaceWorkbook';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import SimrsImport from './SimrsImport';
+import WorkPlans from './WorkPlans';
+import WorkTasks from './WorkTasks';
 import PayerReference from './PayerReference';
 import { PicAccountSelect, PicClaims, type RequestStatus } from './PicAccounts';
 import TemanUcc, { AffiliatePicker, type Affiliate } from './TemanUcc';
 
-import TouchpointSetup, { TouchpointPicker, touchpointLabel, type Touchpoint } from './Touchpoints';
+import { TouchpointPicker, touchpointLabel, type Touchpoint } from './Touchpoints';
 
 type Workspace = { id: string; name: string };
 type Membership = { role: "owner" | "member"; hospitalops_workspaces: Workspace | null };
@@ -500,7 +502,8 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
 }
 
 const workspacePages = [
-  ['plan', 'My Workspace'],
+  ['space', 'Ruang Kerja'],
+  ['plan', 'Target & Analitik'],
   ['visits', 'Kunjungan'],
   ['claims', 'Approval'],
   ['crm', 'CRM Penjamin'],
@@ -510,8 +513,9 @@ const workspacePages = [
 type WorkspacePage = typeof workspacePages[number][0];
 const references = [
   ['payer', 'Penjamin'], ['procedure', 'Tindakan'], ['sample', 'Sample Rujukan'],
-  ['ucc', 'Teman UCC'], ['touchpoint', 'Campaign & Event'],
+  ['ucc', 'Teman UCC'],
 ] as const;
+const spaces = [['task', 'Tugas Saya'], ['event', 'Event'], ['campaign', 'Campaign']] as const;
 const approvalViews: [RequestStatus, string][] = [
   ['pending', 'Menunggu ACC'], ['approved', 'Riwayat disetujui'], ['rejected', 'Riwayat ditolak'],
 ];
@@ -535,6 +539,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const [chosen, choose] = useState('');
   const [approvalVisit, setApprovalVisit] = useState<string | null>(null);
   const [referenceKind, setReferenceKind] = useState<typeof references[number][0] | 'rbac'>('payer');
+  const [spaceView, setSpaceView] = useState<typeof spaces[number][0]>('task');
   const [planKind, setPlanKind] = useState<PlanKind | 'analytics'>('service');
   const [visitPage, setVisitPage] = useState<'directory' | 'import'>('directory');
   const [approvalView, setApprovalView] = useState<RequestStatus>('pending');
@@ -582,6 +587,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   if (allowed.visits) visitItems.push(['directory', 'Daftar Kunjungan']);
   if (allowed.import) visitItems.push(['import', 'Impor Excel SIMRS']);
   const children: Record<WorkspacePage, Submenu[]> = {
+    space: submenu(spaces, spaceView, setSpaceView),
     plan: submenu([...workspaceTargetKinds, ...(canAnalyze ? [['analytics','Analitik'] as const] : [])], activePlan, setPlanKind),
     visits: allowed.import ? submenu(visitItems, importing ? 'import' : 'directory', setVisitPage) : [],
     claims: canEdit ? submenu(approvalViews, approvalView, setApprovalView) : [],
@@ -593,10 +599,10 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   };
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
   const menuIcons = {
-    plan: Target, visits: ClipboardList, claims: BadgeCheck,
+    space: Briefcase, plan: Target, visits: ClipboardList, claims: BadgeCheck,
     crm: Handshake, leads: Target, reference: Settings2,
   };
-  const mobileLabels = { plan: 'Target', visits: 'Kunjungan', claims: 'Approval', crm: 'CRM', leads: 'Leads', reference: 'Setup' };
+  const mobileLabels = { space: 'Kerja', plan: 'Target', visits: 'Kunjungan', claims: 'Approval', crm: 'CRM', leads: 'Leads', reference: 'Setup' };
   const RailIcon = rail ? PanelLeftOpen : PanelLeftClose;
   const navigation = (compact = false) => <>
       {!compact && <label className="runtut-workspace-picker">
@@ -676,15 +682,14 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       </div>
     </dialog>
     <section id="runtut-main-content" tabIndex={-1} className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
-    {active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} /> : active === 'plan' ? activePlan === 'analytics'
+    {active === 'space' ? spaceView === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} />
+      : <WorkPlans key={workspace.id + spaceView} client={client} workspace={workspace.id} kind={spaceView} /> : active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} /> : active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
       onSelect={value => { setPayerTab('Profil Mitra'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} /> : claimsOpen ? <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={id => { if (allowed.visits) setApprovalVisit(id); }} /> : active === 'reference'
       ? referenceView === 'rbac'
         ? <WorkspaceRbac key={workspace.id} client={client} workspace={workspace.id} userId={userId} onChange={() => reloadAccess(n => n + 1)} />
-        : referenceView === 'touchpoint'
-        ? <TouchpointSetup key={workspace.id} client={client} workspace={workspace.id} />
         : referenceView === 'ucc'
           ? <TemanUcc key={workspace.id} client={client} workspace={workspace.id} />
           : <PayerReference key={workspace.id + referenceView} kind={referenceView} client={client} workspace={workspace.id} />
@@ -695,7 +700,8 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       id={approvalVisit} canEdit={canEdit} startEditing onClose={() => setApprovalVisit(null)} onChange={() => {}} />}
     </section>
     {visiblePages.length > 1 && <nav className="runtut-bottom-nav" aria-label="Navigasi cepat">
-      {visiblePages.map(([key, label]) => {
+      {/* Setup Referensi dibuka lewat menu supaya navigasi bawah tetap muat. */}
+      {visiblePages.filter(([key]) => key !== 'reference').map(([key, label]) => {
         const Icon = menuIcons[key];
         return <button key={key} type="button" aria-label={label}
           aria-current={active === key ? 'page' : undefined}
