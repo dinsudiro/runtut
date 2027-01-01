@@ -1,3 +1,4 @@
+import MyContribution from './MyContribution';
 import MyUcc from './MyUcc';
 import PartnerDeals from './PartnerDeals';
 import Partners from './Partners';
@@ -525,7 +526,7 @@ const references = [
   ['ucc', 'Teman UCC'],
 ] as const;
 const spaces = [['task', 'Tugas Saya'], ['event', 'Event'], ['campaign', 'Campaign'], ['pipeline', 'Pipeline Mitra'],
-  ['ucc', 'Teman UCC Saya'], ['claims', 'Approval']] as const;
+  ['ucc', 'Teman UCC Saya'], ['contribution', 'Kontribusi Saya'], ['claims', 'Approval']] as const;
 const crmViews = [['payer', 'Penjamin'], ['partner', 'Mitra']] as const;
 const approvalViews: [RequestStatus, string][] = [
   ['pending', 'Menunggu ACC'], ['approved', 'Riwayat disetujui'], ['rejected', 'Riwayat ditolak'],
@@ -711,6 +712,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
     </> : activeSpace === 'pipeline' ? <PartnerDeals key={workspace.id} client={client} workspace={workspace.id}
         onOpenCrm={allowed.crm ? openPartner : undefined} />
       : activeSpace === 'ucc' ? <MyUcc key={workspace.id} client={client} workspace={workspace.id} />
+      : activeSpace === 'contribution' ? <MyContribution key={workspace.id} client={client} workspace={workspace.id} />
       : activeSpace === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkPlans key={workspace.id + activeSpace} client={client} workspace={workspace.id} kind={activeSpace} /> : active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} /> : active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />

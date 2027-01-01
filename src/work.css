@@ -63,3 +63,9 @@
 /* Enam menu tetap muat di HP kecil. */
 @media (max-width:399px) { .runtut-shell .runtut-bottom-nav button { font-size:11px; letter-spacing:-.01em; } }
 .runtut-update { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; margin:8px; }
+.contribution-total { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px; }
+.contribution-total dt { color:var(--muted); font-size:13px; line-height:18px; }
+.contribution-total dd { margin-top:4px; font-size:26px; line-height:32px; font-weight:650; font-variant-numeric:tabular-nums; }
+.contribution-total dd.contribution-note { margin-top:2px; color:var(--muted); font-size:13px; line-height:18px; font-weight:400; }
+.contribution-total[aria-busy=true] { opacity:.6; }
+@media (min-width:960px) { .contribution-patients td[data-label="Penjamin"], .contribution-patients td[data-label="Tindakan"], .contribution-patients td[data-label="Dasar hitungan"] { min-width:180px; } }
