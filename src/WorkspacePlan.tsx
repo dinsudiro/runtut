@@ -1,6 +1,7 @@
 import RowName from './components/RowName';
 import LoadingRows from './components/LoadingRows';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { dateBases, type DateBasis } from './dateBasis';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Card, CardHeader, CardContent } from './components/affectui/card-clean';
 import { Badge, type BadgeTone } from './components/affectui/badge-clean';
@@ -56,8 +57,8 @@ function Metric({ label, actual, target, format = count, showProgress = true, ta
   </div>;
 }
 
-function Detail({ client, workspace, row, userId, canManage, manage, onClose, onSaved, simrs, onRefreshSimrs, profiles }: Scope & {
-  row: Target; manage: boolean; onClose: () => void; onSaved: () => void; simrs?: SimrsActual; onRefreshSimrs: () => void; profiles: PlanPicProfile[];
+function Detail({ client, workspace, row, userId, canManage, manage, basis, onClose, onSaved, simrs, onRefreshSimrs, profiles }: Scope & {
+  basis: DateBasis; row: Target; manage: boolean; onClose: () => void; onSaved: () => void; simrs?: SimrsActual; onRefreshSimrs: () => void; profiles: PlanPicProfile[];
 }) {
   const [pic, setPic] = useState(row.pic_profile_id ? 'profile:' + row.pic_profile_id : row.pic_id ?? '');
   const [busy, setBusy] = useState(false);
@@ -120,7 +121,7 @@ function Detail({ client, workspace, row, userId, canManage, manage, onClose, on
       <Button variant="ghost" type="button" onClick={onClose}>Tutup detail</Button>
     </div>
     <dl className="grid gap-3 text-sm sm:grid-cols-2">
-      {[...details, ['Unit', row.unit], ['PIC usulan', row.suggested_pic], ['Status', currentStatus(row, simrs)], ['Aktual otomatis', row.kind === 'service' ? simrs?.mapped ? 'SIMRS berdasarkan tanggal keluar dan atribusi PIC' : 'Aturan SIMRS belum terpasang' : null],
+      {[...details, ['Unit', row.unit], ['PIC usulan', row.suggested_pic], ['Status', currentStatus(row, simrs)], ['Aktual otomatis', row.kind === 'service' ? simrs?.mapped ? `SIMRS berdasarkan tanggal ${basis} dan atribusi PIC` : 'Aturan SIMRS belum terpasang' : null],
         ['Sumber aktual', row.source], ['Sumber keuangan', row.finance_source], ['Bukti manual terakhir', simrs?.mapped ? null : actual?.evidence],
         ['Update manual terakhir', actual && !simrs?.mapped ? new Date(actual.updated_at).toLocaleString('id-ID') : null]]
         .filter(([, value]) => value).map(([name, value]) => <div key={name}><dt className="text-muted">{name}</dt><dd className="break-words font-medium">{value}</dd></div>)}
@@ -160,6 +161,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
   const resultNotice = useRef<HTMLParagraphElement | null>(null);
   const [period, setPeriod] = useState('2027-01');
   const [unit, setUnit] = useState('');
+  const [basis, setBasis] = useState<DateBasis>('keluar');
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 960px)').matches);
   useEffect(() => {
     const media = window.matchMedia('(min-width: 960px)');
@@ -201,14 +203,14 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
   useEffect(() => {
     const controller = new AbortController();
     setSimrs({}); setSimrsError(false);
-    void Promise.resolve(client.rpc('runtut_plan_simrs_actual', { p_workspace: workspace, p_period: period + '-01' })
+    void Promise.resolve(client.rpc('runtut_plan_simrs_actual', { p_workspace: workspace, p_period: period + '-01', p_basis: basis })
       .returns<Record<string, SimrsActual>>().abortSignal(controller.signal)).then(result => {
       if (controller.signal.aborted) return;
       if (result.error) setSimrsError(true);
       else setSimrs(result.data ?? {});
     }).catch(() => { if (!controller.signal.aborted) setSimrsError(true); });
     return () => controller.abort();
-  }, [client, workspace, period, refresh, simrsRefresh]);
+  }, [client, workspace, period, basis, refresh, simrsRefresh]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -268,7 +270,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
     setSelected(opening ? row : null);
     if (opening) focusDetail();
   }
-  const details = (row: Target) => <Detail key={row.key} {...props} row={row} manage={manage} simrs={simrs[row.key]} profiles={profiles}
+  const details = (row: Target) => <Detail key={row.key} {...props} basis={basis} row={row} manage={manage} simrs={simrs[row.key]} profiles={profiles}
     onRefreshSimrs={() => reloadSimrs(n => n + 1)} onClose={() => {
       setSelected(null);
       requestAnimationFrame(() => detailTrigger.current?.focus());
@@ -334,6 +336,9 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
         <label>Unit<select value={unit} onChange={e => { setUnit(e.target.value); setSelected(null); }}>
           <option value="">Semua unit</option>{planUnits.map(name => <option key={name}>{name}</option>)}
         </select></label>
+        {kind === 'service' && <label>Aktual berdasarkan<select value={basis} onChange={e => setBasis(e.target.value as DateBasis)}>
+          {dateBases.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+        </select></label>}
         {canManage && <Button variant={manage ? 'secondary' : 'primary'} aria-pressed={manage}
           onClick={() => setManage(!manage)}>{manage ? 'Kembali ke monitoring' : 'Kelola Target'}</Button>}
       </div>

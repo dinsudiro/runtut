@@ -1,19 +1,20 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Button } from './components/affectui/button-clean';
+import { dateBases, type DateBasis } from './dateBasis';
 import './workspace-analytics.css';
 
 export const analyticsWorkspaceId = '4731e646-f571-4b2b-a8be-744ebd93cb25';
 
 type Option = { key: string; label: string };
 type Measure = Option & { money: boolean };
-type Dataset = Option & { dated: boolean; dimensions: Option[]; measures: Measure[] };
+type Dataset = Option & { dated: boolean; basis?: boolean; dimensions: Option[]; measures: Measure[] };
 type Chart = 'table' | 'pivot' | 'bar' | 'line';
 type Calculation = 'count' | 'sum' | 'avg' | 'min' | 'max';
 const calculationLabels = { count: 'Jumlah', sum: 'Total', avg: 'Rata-rata', min: 'Minimum', max: 'Maksimum' };
 type Config = {
   calculations?: Calculation[]; rowTotals?: boolean; columnTotals?: boolean; grandTotal?: boolean;
-  dataset: string; dimension: string; breakdown: string; measure: string;
+  basis?: DateBasis; dataset: string; dimension: string; breakdown: string; measure: string;
   operation: string; from: string; to: string; filter: string; chart: Chart;
 };
 type Saved = { id: string; name: string; configuration: Config | null };
@@ -139,6 +140,7 @@ function Results({ report, catalog }: { report: Report; catalog: Dataset[] }) {
   const max = Math.max(1, ...points.map(p => Math.abs(p.value ?? 0)));
   return <section className="analytics-panel" aria-label="Hasil analisis">
     <h2>{dataset?.label} · {measure?.label}</h2>
+    {dataset?.basis && <p>Berdasarkan tanggal {config.basis ?? 'keluar'}</p>}
     {report.capped && config.chart !== 'pivot' && <p role="status">Menampilkan 500 kelompok pertama. Persempit filter untuk melihat kelompok lain.</p>}
     {(config.chart === 'pivot' ? (report.pivot?.length ?? 0) <= 1 : points.length === 0) ? <p>Belum ada data untuk pilihan ini.</p> : config.chart === 'pivot' ?
       (report.capped ? <p role="status">Pivot melebihi 500 kombinasi baris dan kolom. Persempit periode atau filter kelompok.</p>
@@ -227,7 +229,7 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
         const result = await client.rpc('runtut_analytics_query', {
           w: workspace, dataset: request.dataset, dimension: request.dimension,
           breakdown: request.breakdown, measure: request.measure, operation: request.chart === 'pivot' ? 'pivot' : request.operation,
-          from_date: request.from || null, to_date: request.to || null, contains_text: request.filter.trim(),
+          from_date: request.from || null, to_date: request.to || null, contains_text: request.filter.trim(), date_basis: request.basis ?? 'keluar',
         }).returns<Point[] | PivotPoint[]>().abortSignal(abort.signal);
         if (result.error) throw result.error;
         if (abort.signal.aborted) return;
@@ -367,6 +369,7 @@ export default function WorkspaceAnalytics({ client, workspace }: { client: Supa
             onChange={key => change({ measure: key, operation: key === 'count' ? 'count' : 'sum', calculations: undefined })} />
           {draft.chart !== 'pivot' && draft.measure !== 'count' && <Select label="Perhitungan" value={draft.operation} options={operations}
             onChange={operation => change({ operation })} />}
+          {dataset.basis && <Select label="Berdasarkan" value={draft.basis ?? 'keluar'} options={dateBases} onChange={key => change({ basis: key as DateBasis })} />}
           {dataset.dated && <>
             <label>Dari tanggal<input type="date" value={draft.from} onChange={e => change({ from: e.target.value })} /></label>
             <label>Sampai tanggal<input type="date" value={draft.to} onChange={e => change({ to: e.target.value })} /></label>
