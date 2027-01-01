@@ -3,25 +3,25 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ArrowLeft } from 'lucide-react';
 import LoadingRows from './components/LoadingRows';
 import RowName from './components/RowName';
-import { Badge } from './components/affectui/badge-clean';
 import { Button } from './components/affectui/button-clean';
+import { dateBases, type DateBasis } from './dateBasis';
 import { showDate, type Person } from './useWork';
 import './work.css';
 
 type Dim = 'payer' | 'procedure' | 'ucc' | 'partner' | 'plan' | 'unit' | 'source';
 type Row = { key: string; name: string | null; visits: number; revenue: number };
-type Plan = { id: string; kind: 'event' | 'campaign'; name: string; visits: number; revenue: number; own: number };
+type Plan = { id: string; name: string; visits: number; revenue: number; own: number };
 type Summary = {
-  manager: boolean; me: string; person: string; from: string; to: string; people: Person[];
+  basis: DateBasis; manager: boolean; me: string; person: string; from: string; to: string; people: Person[];
   total: { visits: number; revenue: number; blank: number };
   groups: Partial<Record<Dim, Row[]>>; plans: Plan[]; members: Row[] | null;
 };
 type Patient = {
-  id: string; patient_name: string; registration: string | null; discharged_on: string; unit: string | null; payer_name: string | null;
+  id: string; patient_name: string; registration: string | null; admitted_on: string | null; discharged_on: string; unit: string | null; payer_name: string | null;
   revenue: number | null; source: string | null; pic_name: string | null; procedures: string | null; ucc: string | null; partner: string | null; plan: string | null;
 };
 type Patients = { total: number; revenue: number; rows: Patient[] };
-type Drill = { title: string; dim?: Dim | 'event'; key?: string; note?: string };
+type Drill = { title: string; dim?: Dim; key?: string; note?: string };
 
 // Judul rincian, dan nama untuk kunjungan yang isiannya kosong.
 const dims: [Dim, string, string][] = [
@@ -52,6 +52,7 @@ export default function MyContribution({ client, workspace }: { client: Supabase
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [draft, setDraft] = useState({ from: '', to: '' });
   const [person, setPerson] = useState('');
+  const [basis, setBasis] = useState<DateBasis>('keluar');
   const [dim, setDim] = useState<Dim>('payer');
   const [full, setFull] = useState(false);
   const [data, setData] = useState<Summary>();
@@ -63,13 +64,13 @@ export default function MyContribution({ client, workspace }: { client: Supabase
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true); setFailed(false);
-    void client.rpc('runtut_contribution', { w: workspace, action: 'summary', payload: { ...range, person } }).abortSignal(abort.signal).then(result => {
+    void client.rpc('runtut_contribution', { w: workspace, action: 'summary', payload: { ...range, person, basis } }).abortSignal(abort.signal).then(result => {
       if (abort.signal.aborted) return;
       setLoading(false);
       if (result.error) setFailed(true); else setData(result.data as Summary);
     });
     return () => abort.abort();
-  }, [client, workspace, range, person, attempt]);
+  }, [client, workspace, range, person, basis, attempt]);
 
   function open(next: Drill) { opener.current = document.activeElement as HTMLElement | null; setDrill(next); window.scrollTo({ top: 0 }); }
   const retry = <p role="alert" className="rt-notice" data-tone="danger">Kontribusi gagal dimuat. <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></p>;
@@ -81,10 +82,11 @@ export default function MyContribution({ client, workspace }: { client: Supabase
   const rows = data.groups[dim] ?? [];
   const nameOf = (row: Row) => row.key === '' ? blankName : dim === 'source' ? sources[row.key] ?? row.key : row.name ?? 'Nama tidak tersedia';
   const choosePerson = (value: string) => { setFull(false); setPerson(value); };
-  const between = `${showDate(data.from)} sampai ${showDate(data.to)}`;
+  const between = `${data.basis} ${showDate(data.from)} sampai ${showDate(data.to)}`;
+  const rowCount = dim === 'plan' && !all ? rows.length + data.plans.filter(plan => plan.own === 0).length : rows.length;
   return <>
-    {drill && <ContributionPatients client={client} workspace={workspace} drill={drill} scope={{ from: data.from, to: data.to, person: data.person }}
-      manager={data.manager} context={[data.manager ? label : '', between].filter(Boolean).join(' · ')}
+    {drill && <ContributionPatients client={client} workspace={workspace} drill={drill} scope={{ from: data.from, to: data.to, person: data.person, basis: data.basis }}
+      manager={data.manager} context={[data.manager ? label : '', `Pasien ${between}`].filter(Boolean).join(' · ')}
       onClose={() => { setDrill(null); requestAnimationFrame(() => opener.current?.focus()); }} />}
     <div className="space-y-4" hidden={Boolean(drill)}>
       <div className="rt-toolbar">
@@ -92,6 +94,8 @@ export default function MyContribution({ client, workspace }: { client: Supabase
           const next = event.target.value as Period; setPeriod(next); setFull(false);
           if (next === 'custom') setDraft({ from: data.from, to: data.to }); else setRange(rangeOf(next));
         }}>{periods.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
+        <label className="rt-label">Berdasarkan<select className="rt-input" value={basis} onChange={event => { setFull(false); setBasis(event.target.value as DateBasis); }}>
+          {dateBases.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
         {data.manager && <label className="rt-label">Anggota<select className="rt-input" value={data.person} onChange={event => choosePerson(event.target.value)}>
           <option value="all">Semua anggota</option>
           {data.people.map(item => <option key={item.id} value={item.id}>{item.name}{item.me ? ' (saya)' : ''}</option>)}
@@ -103,7 +107,7 @@ export default function MyContribution({ client, workspace }: { client: Supabase
         <Button type="submit" variant="secondary">Terapkan</Button>
       </form>}
       {failed && retry}
-      <p className="text-muted" role="status">{loading ? 'Memuat…' : `Pasien keluar ${between}`}</p>
+      <p className="text-muted" role="status">{loading ? 'Memuat…' : `Pasien ${between}`}</p>
 
       <dl className="contribution-total" aria-busy={loading}>
         <div className="rt-card"><dt>{all ? 'Pendapatan semua anggota' : data.manager ? 'Pendapatan kontribusi' : 'Pendapatan kontribusi saya'}</dt><dd>{rupiah(data.total.revenue)}</dd></div>
@@ -111,8 +115,10 @@ export default function MyContribution({ client, workspace }: { client: Supabase
           {data.total.blank > 0 && <dd className="contribution-note">{number.format(data.total.blank)} belum ada nominal</dd>}</div>
       </dl>
 
-      {data.total.visits === 0 ? <div className="rt-empty"><p>Belum ada kunjungan yang dihitung pada periode ini.</p>
-        {period !== 'latest' && <Button type="button" variant="secondary" onClick={() => { setPeriod('latest'); setRange(null); }}>Lihat bulan data terakhir</Button>}</div> : <>
+      {data.total.visits === 0 ? <><div className="rt-empty"><p>Belum ada kunjungan yang dihitung pada periode ini.</p>
+        {period !== 'latest' && <Button type="button" variant="secondary" onClick={() => { setPeriod('latest'); setRange(null); }}>Lihat bulan data terakhir</Button>}</div>
+        {!all && data.plans.length > 0 && <section className="space-y-3" aria-label="Event dan campaign"><h2 className="font-semibold">Event & campaign</h2>
+          <PlanTable rows={[]} plans={data.plans} mine={!data.manager} full blankName="" onOpen={open} /></section>}</> : <>
         <div className="rt-actions"><Button type="button" variant="secondary" onClick={() => open({ title: 'Semua kunjungan' })}>Lihat {number.format(data.total.visits)} kunjungan</Button></div>
         {data.members && <section className="space-y-3" aria-label="Kontribusi per anggota">
           <h2 className="font-semibold">Per anggota</h2>
@@ -124,25 +130,34 @@ export default function MyContribution({ client, workspace }: { client: Supabase
             onClick={() => { setDim(key); setFull(false); }}>{name}</button>)}</nav>
           {dim === 'procedure' && <p className="text-muted">Satu kunjungan bisa punya beberapa tindakan, jadi jumlah baris di sini bisa lebih besar dari totalnya.</p>}
           {dim === 'source' && <p className="text-muted">Tiap kunjungan dihitung untuk satu PIC. Urutannya: PIC di kunjungan, Teman UCC, mitra, lalu tipe penjamin.</p>}
-          <ContributionTable label={`Kontribusi per ${dimLabel}`} first={dimLabel} rows={full ? rows : rows.slice(0, topRows)} nameOf={nameOf}
-            onOpen={row => open({ title: nameOf(row), dim, key: row.key })} />
-          {rows.length > topRows && <Button type="button" variant="ghost" onClick={() => setFull(!full)}>{full ? 'Tampilkan 10 teratas' : `Tampilkan semua ${number.format(rows.length)}`}</Button>}
+          {dim === 'plan' && !all && data.plans.length > 0 ? <PlanTable rows={rows} plans={data.plans} mine={!data.manager} full={full} blankName={blankName} onOpen={open} /> : <ContributionTable label={`Kontribusi per ${dimLabel}`} first={dimLabel} rows={full ? rows : rows.slice(0, topRows)} nameOf={nameOf}
+            onOpen={row => open({ title: nameOf(row), dim, key: row.key })} />}
+          {rowCount > topRows && <Button type="button" variant="ghost" onClick={() => setFull(!full)}>{full ? 'Tampilkan 10 teratas' : `Tampilkan semua ${number.format(rowCount)}`}</Button>}
         </section>
       </>}
-      {data.plans.length > 0 && <section className="space-y-3" aria-label="Pendapatan dari event dan campaign">
-        <h2 className="font-semibold">{all ? 'Pendapatan dari event dan campaign' : data.manager ? 'Pendapatan dari event dan campaign yang dikelola' : 'Pendapatan dari event dan campaign saya'}</h2>
-        <p className="text-muted">{all ? 'Sudah termasuk di total di atas, jadi jangan dijumlahkan lagi.' : 'Semua pasien dari event dan campaign ini, termasuk yang PIC-nya orang lain. Tidak ditambahkan ke kontribusi di atas.'}</p>
-        <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Pendapatan event dan campaign"><table className="rt-table">
-          <thead><tr><th scope="col">Nama</th><th scope="col">Jenis</th><th scope="col" className="rt-num">Kunjungan</th>{!all && <th scope="col" className="rt-num">Masuk kontribusi</th>}<th scope="col" className="rt-num">Pendapatan</th></tr></thead>
-          <tbody>{data.plans.map(plan => <tr key={plan.id}>
-            <th scope="row">{data.manager || plan.own > 0 ? <button type="button" className="work-link" onClick={() => open({ title: plan.name, dim: 'event', key: plan.id,
-              note: !data.manager && plan.own < plan.visits ? `${number.format(plan.visits - plan.own)} pasien lain dihitung untuk PIC lain, jadi datanya tidak ditampilkan.` : undefined })}><RowName>{plan.name}</RowName></button> : <RowName>{plan.name}</RowName>}</th>
-            <td data-label="Jenis"><Badge size="md" tone="neutral">{plan.kind === 'event' ? 'Event' : 'Campaign'}</Badge></td>
-            <td className="rt-num" data-label="Kunjungan">{number.format(plan.visits)}</td>
-            {!all && <td className="rt-num" data-label="Masuk kontribusi">{number.format(plan.own)}</td>}
-            <td className="rt-num" data-label="Pendapatan">{rupiah(plan.revenue)}</td></tr>)}</tbody></table></div>
-      </section>}
     </div>
+  </>;
+}
+
+// Event dan campaign di kontribusi satu anggota. Yang dikelolanya juga menampilkan total seluruh event, yang tidak ikut dijumlahkan.
+function PlanTable({ rows, plans, mine, full, blankName, onOpen }: { rows: Row[]; plans: Plan[]; mine: boolean; full: boolean; blankName: string; onOpen: (drill: Drill) => void }) {
+  const managed = new Map(plans.map(plan => [plan.id, plan]));
+  const list = [...rows, ...plans.filter(plan => plan.own === 0).map(plan => ({ key: plan.id, name: plan.name, visits: 0, revenue: 0 }))];
+  return <>
+    <p className="text-muted">Total event mencakup semua pasien dari event dan campaign yang {mine ? 'saya' : 'anggota ini'} kelola, termasuk yang PIC-nya orang lain. Total ini tidak ditambahkan ke kontribusi.</p>
+    <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Kontribusi per Event & campaign"><table className="rt-table">
+      <thead><tr><th scope="col">Event & campaign</th><th scope="col" className="rt-num">Kunjungan</th><th scope="col" className="rt-num">Pendapatan</th>
+        <th scope="col" className="rt-num">Total kunjungan event</th><th scope="col" className="rt-num">Total pendapatan event</th></tr></thead>
+      <tbody>{(full ? list : list.slice(0, topRows)).map(row => {
+        const plan = managed.get(row.key);
+        const name = row.key === '' ? blankName : row.name ?? 'Nama tidak tersedia';
+        return <tr key={row.key}>
+          <th scope="row">{row.visits > 0 ? <button type="button" className="work-link" onClick={() => onOpen({ title: name, dim: 'plan', key: row.key,
+            note: plan && plan.own < plan.visits ? `${number.format(plan.visits - plan.own)} pasien lain dihitung untuk PIC lain, jadi tidak ada di daftar ini.` : undefined })}><RowName>{name}</RowName></button> : <RowName>{name}</RowName>}</th>
+          <td className="rt-num" data-label="Kunjungan">{number.format(row.visits)}</td><td className="rt-num" data-label="Pendapatan">{rupiah(row.revenue)}</td>
+          <td className="rt-num" data-label="Total kunjungan event">{plan ? number.format(plan.visits) : '—'}</td>
+          <td className="rt-num" data-label="Total pendapatan event">{plan ? rupiah(plan.revenue) : '—'}</td></tr>;
+      })}</tbody></table></div>
   </>;
 }
 
@@ -154,25 +169,26 @@ function ContributionTable({ label, first, rows, nameOf, onOpen }: { label: stri
 }
 
 function ContributionPatients({ client, workspace, drill, scope, manager, context, onClose }: {
-  client: SupabaseClient; workspace: string; drill: Drill; scope: { from: string; to: string; person: string }; manager: boolean; context: string; onClose: () => void;
+  client: SupabaseClient; workspace: string; drill: Drill; scope: { from: string; to: string; person: string; basis: DateBasis }; manager: boolean; context: string; onClose: () => void;
 }) {
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Patients>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
-  const { from, to, person } = scope;
+  const { from, to, person, basis } = scope;
+  const dateLabel = dateBases.find(item => item.key === basis)!.label;
   const { dim, key } = drill;
   useEffect(() => { heading.current?.focus(); }, []);
   useEffect(() => {
     const abort = new AbortController();
     setFailed(false);
-    void client.rpc('runtut_contribution', { w: workspace, action: 'patients', payload: { from, to, person, dim, key, offset: page * pageSize } }).abortSignal(abort.signal).then(result => {
+    void client.rpc('runtut_contribution', { w: workspace, action: 'patients', payload: { from, to, person, basis, dim, key, offset: page * pageSize } }).abortSignal(abort.signal).then(result => {
       if (abort.signal.aborted) return;
       if (result.error) setFailed(true); else setData(result.data as Patients);
     });
     return () => abort.abort();
-  }, [client, workspace, from, to, person, dim, key, page, attempt]);
+  }, [client, workspace, from, to, person, basis, dim, key, page, attempt]);
   return <section className="space-y-4" aria-label="Daftar pasien">
     <Button type="button" variant="ghost" onClick={onClose}><span className="rt-actions"><ArrowLeft size={16} aria-hidden="true" />Kembali ke kontribusi</span></Button>
     <div><h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{drill.title}</h2><p className="text-muted">{context}</p></div>
@@ -181,10 +197,10 @@ function ContributionPatients({ client, workspace, drill, scope, manager, contex
       <p role="status">{number.format(data.total)} kunjungan · {rupiah(data.revenue)}</p>
       {drill.note && <p className="text-muted">{drill.note}</p>}
       {data.rows.length > 0 && <div className="rt-table-wrap rt-cards contribution-patients" tabIndex={0} role="region" aria-label="Pasien"><table className="rt-table">
-        <thead><tr><th scope="col">Pasien</th><th scope="col">Tanggal keluar</th><th scope="col">Unit</th><th scope="col">Penjamin</th><th scope="col" className="rt-num">Pendapatan</th><th scope="col">Tindakan</th><th scope="col">Asal</th><th scope="col">Dasar hitungan</th></tr></thead>
+        <thead><tr><th scope="col">Pasien</th><th scope="col">{dateLabel}</th><th scope="col">Unit</th><th scope="col">Penjamin</th><th scope="col" className="rt-num">Pendapatan</th><th scope="col">Tindakan</th><th scope="col">Asal</th><th scope="col">Dasar hitungan</th></tr></thead>
         <tbody>{data.rows.map(row => <tr key={row.id}>
           <th scope="row"><RowName>{row.patient_name}</RowName><small>{row.registration ?? 'Tanpa registrasi'}</small></th>
-          <td className="work-nowrap" data-label="Tanggal keluar">{showDate(row.discharged_on)}</td><td data-label="Unit">{row.unit ?? '—'}</td><td data-label="Penjamin">{row.payer_name ?? '—'}</td>
+          <td className="work-nowrap" data-label={dateLabel}>{showDate(basis === 'masuk' ? row.admitted_on : row.discharged_on)}</td><td data-label="Unit">{row.unit ?? '—'}</td><td data-label="Penjamin">{row.payer_name ?? '—'}</td>
           <td className="rt-num" data-label="Pendapatan">{rupiah(row.revenue)}</td><td data-label="Tindakan">{row.procedures ?? '—'}</td>
           <td data-label="Asal">{[row.ucc, row.partner, row.plan].filter(Boolean).join(', ') || '—'}</td>
           <td data-label="Dasar hitungan">{row.source ? sources[row.source] : 'Belum ada PIC'}{manager && row.pic_name && <small>{row.pic_name}</small>}</td></tr>)}</tbody></table></div>}
