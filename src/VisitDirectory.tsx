@@ -1,3 +1,6 @@
+import MyUcc from './MyUcc';
+import PartnerDeals from './PartnerDeals';
+import WorkApprovals from './WorkApprovals';
 import CampaignLeads from './CampaignLeads';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
@@ -514,7 +517,8 @@ const references = [
   ['payer', 'Penjamin'], ['procedure', 'Tindakan'], ['sample', 'Sample Rujukan'],
   ['ucc', 'Teman UCC'],
 ] as const;
-const spaces = [['task', 'Tugas Saya'], ['event', 'Event'], ['campaign', 'Campaign'], ['claims', 'Approval']] as const;
+const spaces = [['task', 'Tugas Saya'], ['event', 'Event'], ['campaign', 'Campaign'], ['pipeline', 'Pipeline Mitra'],
+  ['ucc', 'Teman UCC Saya'], ['claims', 'Approval']] as const;
 const approvalViews: [RequestStatus, string][] = [
   ['pending', 'Menunggu ACC'], ['approved', 'Riwayat disetujui'], ['rejected', 'Riwayat ditolak'],
 ];
@@ -688,9 +692,13 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
         {approvalViews.map(([id, label]) => <button key={id} type="button" aria-current={approvalView === id ? 'page' : undefined}
           onClick={() => { setApprovalVisit(null); setApprovalView(id); }}>{label}</button>)}
       </nav>}
+      <WorkApprovals key={workspace.id + approvalView + 'work'} client={client} workspace={workspace.id} view={canEdit ? approvalView : 'pending'} />
       <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={id => { if (allowed.visits) setApprovalVisit(id); }} />
-    </> : activeSpace === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} />
+    </> : activeSpace === 'pipeline' ? <PartnerDeals key={workspace.id} client={client} workspace={workspace.id}
+        onOpenCrm={allowed.crm ? payerKey => { setPayerTab('Kontrak'); setPayer(payerKey); setPage('crm'); } : undefined} />
+      : activeSpace === 'ucc' ? <MyUcc key={workspace.id} client={client} workspace={workspace.id} />
+      : activeSpace === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkPlans key={workspace.id + activeSpace} client={client} workspace={workspace.id} kind={activeSpace} /> : active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} /> : active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
