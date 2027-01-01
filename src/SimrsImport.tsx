@@ -1,5 +1,5 @@
 import RowName from './components/RowName';
-import StrayNewborns from './StrayNewborns';
+import StoredCleanup from './StoredCleanup';
 import { Upload } from 'lucide-react';
 import { Button } from './components/affectui/button-clean';
 import { forwardRef, useEffect, useRef, useState } from 'react';
@@ -348,7 +348,7 @@ export default function SimrsImport({ client, workspace }: {
   const missing = mapping && fields.some(([key,,, required]) => required && mapping[key] < 0);
   return <section className="rounded-lg border border-line p-3" aria-label="Impor Excel SIMRS">
     <div className="space-y-4">
-      {workspace === ummiWorkspaceId && <StrayNewborns client={client} workspace={workspace} />}
+      {workspace === ummiWorkspaceId && <><StoredCleanup client={client} workspace={workspace} kind="newborns" /><StoredCleanup client={client} workspace={workspace} kind="excluded" /></>}
       <section className="rt-card space-y-2">
         <h2 className="font-semibold">1. Pilih file</h2>
         <label className="rt-label rounded-lg border border-dashed border-control p-4">
