@@ -659,9 +659,6 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
         }}>
         <Menu size={16} strokeWidth={1.75} aria-hidden="true" />
       </button>
-      <button className="runtut-rail-toggle" type="button" aria-controls="runtut-desktop-sidebar"
-        aria-expanded={!rail} aria-label={rail ? 'Lebarkan sidebar' : 'Ringkas sidebar'} title={rail ? 'Lebarkan sidebar' : 'Ringkas sidebar'}
-        onClick={() => setRail(!rail)}><RailIcon size={16} strokeWidth={1.75} aria-hidden="true" /></button>
       <h1 id="runtut-page-title">{title}</h1>
     </header>
     {children[active].length > 1 && <nav className="runtut-tabs runtut-tabs-mobile" aria-label="Submenu">
@@ -670,7 +667,12 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
         onClick={() => { item.choose(); setApprovalVisit(null); }}>{item.label}</button>)}
     </nav>}
     <aside id="runtut-desktop-sidebar" className="runtut-sidebar">
-      {!rail && <div className="runtut-brand">Runtut</div>}
+      <div className="runtut-sidebar-heading">
+        {!rail && <div className="runtut-brand">Runtut</div>}
+        <button className="runtut-rail-toggle" type="button" aria-controls="runtut-desktop-sidebar"
+          aria-expanded={!rail} aria-label={rail ? 'Lebarkan sidebar' : 'Ringkas sidebar'} title={rail ? 'Lebarkan sidebar' : 'Ringkas sidebar'}
+          onClick={() => setRail(!rail)}><RailIcon size={16} strokeWidth={1.75} aria-hidden="true" /></button>
+      </div>
       {navigation(rail)}
       {!rail && account}
     </aside>
