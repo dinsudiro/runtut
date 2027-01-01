@@ -57,7 +57,7 @@ export type RequestStatus = 'pending' | 'approved' | 'rejected';
 const statusLabel: Record<RequestStatus, string> = {
   pending: 'Menunggu ACC', approved: 'Disetujui', rejected: 'Ditolak',
 };
-type UccRequest = Claim & { affiliate_name: string; status: RequestStatus };
+type UccRequest = Claim & { affiliate_name: string; status: RequestStatus; as_pic?: boolean };
 type Claim = {
   status?: RequestStatus;
   visit_id?: string;
@@ -193,7 +193,7 @@ export function PicClaims({ client, workspace, canManage, view, onOpenVisit }: S
             <ClaimDetails row={row} />
           </> : <div className="text-sm">
             <p className="break-words">Pengaju {row.requester_name}</p>
-            <p className="text-muted">Kunjungan tidak tercatat pada pengajuan ini.</p>
+            <p className="text-muted">{row.as_pic ? 'Setelah disetujui, pengaju menjadi PIC Teman UCC ini.' : 'Kunjungan tidak tercatat pada pengajuan ini.'}</p>
           </div>}
           {canReview ? reviewControls(row.id, row.affiliate_name, 'ucc') : decisionStatus(row.status, row.reviewed_at)}
         </li>)}

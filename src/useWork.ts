@@ -6,7 +6,7 @@ const dateFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZ
 export const showDate = (value: string | null | undefined) => value ? dateFormat.format(new Date(value + 'T00:00:00Z')) : '—';
 
 // Memuat daftar Ruang Kerja dan menjalankan perubahan. Daftar lama tetap tampil selama dimuat ulang.
-export function useWork<T>(client: SupabaseClient, rpc: 'runtut_work_plans' | 'runtut_work_tasks', workspace: string, kind?: string) {
+export function useWork<T>(client: SupabaseClient, rpc: 'runtut_work_plans' | 'runtut_work_tasks' | 'runtut_partner_deals' | 'runtut_my_ucc', workspace: string, kind?: string) {
   const [data, setData] = useState<T>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -26,7 +26,7 @@ export function useWork<T>(client: SupabaseClient, rpc: 'runtut_work_plans' | 'r
     return () => abort.abort();
   }, [client, rpc, workspace, kind, attempt]);
   const reload = () => setAttempt(value => value + 1);
-  async function run(action: string, payload: Record<string, unknown>, done: string) {
+  async function run(action: string, payload: Record<string, unknown>, done: string | ((result: unknown) => string)) {
     if (busy) return false;
     setBusy(true); setError(''); setMessage('');
     try {
@@ -38,7 +38,7 @@ export function useWork<T>(client: SupabaseClient, rpc: 'runtut_work_plans' | 'r
         if (code === 'PT409' || code === 'PT404') reload();
         return false;
       }
-      setMessage(done); reload();
+      setMessage(typeof done === 'string' ? done : done(result.data)); reload();
       return true;
     } catch { setError('Perubahan gagal disimpan. Coba lagi.'); return false; }
     finally { setBusy(false); }

@@ -12,6 +12,14 @@
 .work-switch { display:inline-flex; padding:3px; border-radius:10px; background:var(--subtle); box-shadow:inset 0 0 0 1px var(--line); }
 .work-switch button { min-height:34px; padding:6px 14px; border-radius:8px; color:var(--muted); font-size:13px; font-weight:550; }
 .work-switch button[aria-pressed=true] { background:var(--surface); color:var(--link); box-shadow:0 0 0 1px var(--line); }
+.work-stages { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.work-stages button { display:grid; gap:2px; min-height:60px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); text-align:start; }
+.work-stages button:hover { background:var(--subtle); }
+.work-stages button[aria-pressed=true] { border-color:var(--link); background:var(--primary-soft); }
+.work-stages span { color:var(--muted); font-size:12px; line-height:16px; font-weight:550; }
+.work-stages strong { font-size:20px; line-height:26px; font-weight:650; font-variant-numeric:tabular-nums; }
+.work-log { display:grid; gap:12px; }
+.work-log li { padding-inline-start:12px; border-inline-start:2px solid var(--line); overflow-wrap:break-word; }
 .work-calendar { display:grid; gap:16px; }
 .work-calendar-head { display:flex; align-items:center; gap:8px; }
 .work-calendar-head h2 { min-width:0; font-size:16px; font-weight:600; }
@@ -41,6 +49,7 @@
   .work-form h2, .work-wide { grid-column:1/-1; }
 }
 @media (min-width:880px) {
+  .work-stages { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .work-calendar-day { flex-flow:column nowrap; justify-content:flex-start; min-height:104px; padding:6px; }
   .work-calendar-number { align-self:flex-start; width:24px; margin-inline:0; }
   .work-calendar-chip, .work-calendar-chip[data-tone] { width:100%; height:auto; padding:2px 6px; border-radius:4px; font-size:12px; line-height:16px; white-space:nowrap; text-overflow:ellipsis; background:var(--subtle); color:var(--ink); }
