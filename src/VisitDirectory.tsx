@@ -555,6 +555,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const [visitPage, setVisitPage] = useState<'directory' | 'import'>('directory');
   const [approvalView, setApprovalView] = useState<RequestStatus>('pending');
   const [payer, setPayer] = useState<string | null>(null);
+  const [partner, setPartner] = useState<string | null>(null);
   const [crmView, setCrmView] = useState<typeof crmViews[number][0]>('payer');
   const [payerTab, setPayerTab] = useState<PayerProfileTab>('Profil Penjamin');
   const request = useCallback((signal: AbortSignal) => client.rpc('runtut_workspace_bootstrap')
@@ -609,9 +610,10 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       ...(allowed.references ? references : []),
       ...(access.admin ? [['rbac', 'Kelola Anggota Tim'] as const] : []),
     ], referenceView, setReferenceKind),
-    crm: submenu(crmViews, crmView, view => { setPayer(null); setCrmView(view); }), leads: [],
+    crm: submenu(crmViews, crmView, view => { setPayer(null); setPartner(null); setCrmView(view); }), leads: [],
   };
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
+  function openPartner(id: string) { setPayer(null); setPartner(id); setCrmView('partner'); setPage('crm'); }
   const menuIcons = {
     space: Briefcase, plan: Target, visits: ClipboardList,
     crm: Handshake, leads: Target, reference: Settings2,
@@ -621,7 +623,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const navigation = (compact = false) => <>
       {!compact && <label className="runtut-workspace-picker">
         Workspace
-        <select value={workspace.id} onChange={(event) => { setApprovalVisit(null); setPayer(null); choose(event.target.value); }}>
+        <select value={workspace.id} onChange={(event) => { setApprovalVisit(null); setPayer(null); setPartner(null); choose(event.target.value); }}>
           {workspaces?.flatMap(({ hospitalops_workspaces: item }) => item ? [<option key={item.id} value={item.id}>{item.name}</option>] : [])}
         </select>
       </label>}
@@ -707,13 +709,13 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={id => { if (allowed.visits) setApprovalVisit(id); }} />
     </> : activeSpace === 'pipeline' ? <PartnerDeals key={workspace.id} client={client} workspace={workspace.id}
-        onOpenCrm={allowed.crm ? payerKey => { setPayerTab('Kontrak'); setPayer(payerKey); setCrmView('payer'); setPage('crm'); } : undefined} />
+        onOpenCrm={allowed.crm ? openPartner : undefined} />
       : activeSpace === 'ucc' ? <MyUcc key={workspace.id} client={client} workspace={workspace.id} />
       : activeSpace === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkPlans key={workspace.id + activeSpace} client={client} workspace={workspace.id} kind={activeSpace} /> : active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} /> : active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
-      : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? crmView === 'partner' ? <Partners key={workspace.id} client={client} workspace={workspace.id} /> : <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
-      onSelect={value => { setPayerTab('Profil Penjamin'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} /> : active === 'reference'
+      : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? crmView === 'partner' ? <Partners key={workspace.id + (partner ?? '')} client={client} workspace={workspace.id} initial={partner} /> : <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
+      onSelect={value => { setPayerTab('Profil Penjamin'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} onOpenPartner={openPartner} /> : active === 'reference'
       ? referenceView === 'rbac'
         ? <WorkspaceRbac key={workspace.id} client={client} workspace={workspace.id} userId={userId} onChange={() => reloadAccess(n => n + 1)} />
         : referenceView === 'ucc'

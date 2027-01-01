@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import PartnerCrm from './PartnerCrm';
 import PartnerGaps from './PartnerGaps';
 import LoadingRows from './components/LoadingRows';
 import RowName from './components/RowName';
@@ -21,16 +22,23 @@ type Tab = 'list' | 'unknown' | 'gaps';
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const count = new Intl.NumberFormat('id-ID');
 
-export default function Partners({ client, workspace }: { client: SupabaseClient; workspace: string }) {
+export default function Partners({ client, workspace, initial = null }: { client: SupabaseClient; workspace: string; initial?: string | null }) {
   const work = useWork<Data>(client, 'runtut_partners', workspace);
   const { data, loadError, reload, busy, error, message, run, clear } = work;
   const editor = useReferenceEditor();
+  const opened = useRef(false);
   const [tab, setTab] = useState<Tab>('list');
   const [openId, setOpenId] = useState<string | null>(null);
   const [mode, setMode] = useState<'detail' | 'edit' | 'delete'>('detail');
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [target, setTarget] = useState('');
+  // Dibuka langsung ke satu mitra dari Pipeline atau halaman penjamin.
+  useEffect(() => {
+    if (!initial || !data || opened.current) return;
+    opened.current = true;
+    if (data.items.some(item => item.id === initial)) { setOpenId(initial); setMode('detail'); editor.show(); }
+  }, [initial, data, editor]);
   if (!data) return loadError
     ? <p role="alert" className="rt-notice" data-tone="danger">Daftar mitra gagal dimuat. <Button variant="secondary" onClick={reload}>Coba lagi</Button></p>
     : <LoadingRows label="Memuat mitra…" />;
@@ -118,9 +126,10 @@ export default function Partners({ client, workspace }: { client: SupabaseClient
           ['Kunjungan', count.format(selected.visits)], ['Pendapatan', currency.format(selected.revenue)], ['Kunjungan terakhir', showDate(selected.last_on)],
         ].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         {selected.note && <p className="whitespace-pre-wrap break-words">{selected.note}</p>}
-        {selected.payers.length > 0 && <div className="space-y-2"><h3 className="font-semibold">Dibayar oleh penjamin</h3>
+        {selected.payers.length > 0 && <div className="space-y-2"><h3 className="font-semibold">Pendapatan per penjamin</h3>
           <ul className="divide-y divide-line">{selected.payers.map(payer => <li key={payer.name} className="flex flex-wrap justify-between gap-2 py-2">
             <span className="min-w-0">{payer.name}<small className="block text-muted">{count.format(payer.visits)} kunjungan</small></span><span className="tabular-nums">{currency.format(payer.revenue)}</span></li>)}</ul></div>}
+        <PartnerCrm key={selected.id} client={client} workspace={workspace} partner={selected.id} />
         {selected.groups.length > 0 && <div className="space-y-2"><h3 className="font-semibold">Nama Group SIMRS</h3>
           <ul className="divide-y divide-line">{selected.groups.map(group => <li key={group.key} className="flex flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0">{group.name}</span>
             {manager && <Button type="button" variant="ghost" disabled={busy} aria-label={`Lepas ${group.name}`}
