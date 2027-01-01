@@ -100,46 +100,51 @@ const groupName = (value: string) => /[\p{L}\p{N}]/u.test(value) && !['none', 'n
 
 const payerKey = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 const registrationKey = (value: string) => value.trim().toLowerCase();
-const newbornName = /^by\.?\s+ny(?:[.\s]|$)/i;
+// SIMRS menulis bayi sebagai "By. Ny. IBU", "IBU By. Ny.", atau "BAYI By. - IBU , Ny.".
+const newbornName = /\bby\b/i;
+const isInpatient = (unit: string) => normalize(unit) === 'rawatinap';
+const nameKey = (value: string) => value.toLowerCase().replace(/[^a-z]+/g, ' ').split(' ').filter((word) => word && !['by', 'ny', 'nn', 'an'].includes(word)).join(' ');
+const motherName = (value: string) => nameKey(value.slice(value.lastIndexOf('-') + 1));
 
 function validate(source: Source, mapping: Mapping, workspace: string): Preview {
   const preview: Preview = { rows: [], fills: [], lists: { ready: [], excluded: [], mother: [], invalid: [], repeated: [], existing: [], grouped: [], filled: [] } };
   const seen = new Set<string>();
-  const visitsByRegistration = new Map<string, string[][]>();
-  if (workspace === ummiWorkspaceId && mapping.mother_registration >= 0) {
-    for (const row of source.rows) {
-      const key = registrationKey(row[mapping.registration] ?? '');
-      if (!key) continue;
-      const matches = visitsByRegistration.get(key);
+  const ummi = workspace === ummiWorkspaceId;
+  const cell = (row: string[], key: Field) => row[mapping[key]] ?? '';
+  const mothers = new Map<string, string[][]>();
+  if (ummi) for (const row of source.rows) {
+    if (!isInpatient(cell(row, 'unit')) || newbornName.test(cell(row, 'patient_name'))) continue;
+    for (const key of [`reg:${registrationKey(cell(row, 'registration'))}`, `nama:${nameKey(cell(row, 'patient_name'))}`]) {
+      const matches = mothers.get(key);
       if (matches) matches.push(row);
-      else visitsByRegistration.set(key, [row]);
+      else mothers.set(key, [row]);
     }
   }
+  // Ibu dicari lewat registrasinya, atau lewat nama di belakang nama bayi, selama bayinya masuk dalam masa rawat ibu.
+  const findMothers = (row: string[]) => {
+    const born = parseDate(cell(row, 'admitted_on')), registration = registrationKey(cell(row, 'mother_registration'));
+    const name = motherName(cell(row, 'patient_name'));
+    const found = (registration && mothers.get(`reg:${registration}`)) || (name && mothers.get(`nama:${name}`)) || [];
+    return found.filter((mother) => {
+      const admitted = parseDate(cell(mother, 'admitted_on')), discharged = parseDate(cell(mother, 'discharged_on'));
+      return born && admitted && cell(mother, 'payer_name') && admitted <= born && (!discharged || born <= discharged);
+    });
+  };
   source.rows.forEach((row, i) => {
     const get = (key: Field) => row[mapping[key]] ?? '';
     const payer_name = get('payer_name');
-    if (workspace === ummiWorkspaceId && excludedPayers.has(payerKey(payer_name))) {
+    if (ummi && excludedPayers.has(payerKey(payer_name))) {
       preview.lists.excluded.push({ row: i + 1, reason: 'Penjamin dikecualikan dari impor SIMRS' });
       return;
     }
-    if (workspace === ummiWorkspaceId && newbornName.test(get('patient_name'))) {
-      const matches = visitsByRegistration.get(registrationKey(get('mother_registration')));
-      const mother = matches?.length === 1 ? matches[0] : undefined;
-      const maternalPayer = payerKey(mother?.[mapping.payer_name] ?? '');
-      const maternalName = mother?.[mapping.patient_name] ?? '';
-      const maternalAdmit = parseDate(mother?.[mapping.admitted_on] ?? '');
-      const maternalDischarge = parseDate(mother?.[mapping.discharged_on] ?? '');
-      const babyAdmit = parseDate(get('admitted_on'));
-      const isMatched = mother !== row && maternalName && !newbornName.test(maternalName) &&
-        normalize(mother?.[mapping.unit] ?? '') === 'rawatinap' &&
-        maternalPayer && maternalAdmit && maternalDischarge && babyAdmit &&
-        maternalAdmit <= babyAdmit && babyAdmit <= maternalDischarge;
-      if (!isMatched) {
-        preview.lists.mother.push({ row: i + 1, reason: 'Perlu cek penjamin ibu: registrasi rawat inap persalinan belum cocok' });
+    if (ummi && isInpatient(get('unit')) && newbornName.test(get('patient_name'))) {
+      const excluded = findMothers(row).map((mother) => excludedPayers.has(payerKey(cell(mother, 'payer_name'))));
+      if (!excluded.length || new Set(excluded).size > 1) {
+        preview.lists.mother.push({ row: i + 1, reason: 'Perlu cek penjamin ibu: rawat inap ibu belum ketemu di file ini' });
         return;
       }
-      if (excludedPayers.has(maternalPayer)) {
-        preview.lists.excluded.push({ row: i + 1, reason: 'Bayi By Ny dikecualikan: penjamin persalinan ibu BPJS' });
+      if (excluded[0]) {
+        preview.lists.excluded.push({ row: i + 1, reason: 'Bayi rawat inap dikecualikan: penjamin persalinan ibu BPJS' });
         return;
       }
     }
@@ -364,7 +369,7 @@ export default function SimrsImport({ client, workspace }: {
         </div>
         <p className="text-muted">Group berisi perusahaan atau mitra asal pasien. Kolom ini opsional, dan baris yang kosong tetap diimpor.</p>
         {workspace === ummiWorkspaceId && <p className="text-muted">
-          Untuk bayi By Ny, petakan kolom registrasi persalinan ibu bila tersedia. Baris rawat inap ibu harus ada di file yang sama.
+          Bayi rawat inap (By Ny) mengikuti penjamin ibunya. Ibu dicari di file yang sama lewat registrasi ibu, atau lewat nama dan tanggal masuk.
         </p>}
         <Button variant={preview ? 'secondary' : 'primary'} type="button" disabled={busy || Boolean(missing)} onClick={check}>Validasi dan cek duplikat</Button>
       </section>}
