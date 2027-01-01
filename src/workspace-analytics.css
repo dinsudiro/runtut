@@ -7,9 +7,12 @@
 .analytics-panel [role="alert"] { color: var(--danger); }
 .analytics-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; }
 .analytics-scroll { overflow: auto; }
-.analytics-scroll table { width: 100%; text-align: left; border-collapse: collapse; font-size: .875rem; }
+.analytics-scroll table { width: 100%; text-align: left; border-collapse: separate; border-spacing: 0; font-size: .875rem; }
 .analytics-scroll :is(th, td) { padding: .625rem; border-bottom: 1px solid var(--line); }
 .analytics-scroll th { white-space: nowrap; background: var(--subtle); }
+.analytics-scroll tr > :first-child { position: sticky; left: 0; z-index: 1; box-shadow: inset -1px 0 var(--line); }
+.analytics-scroll td:not(:first-child) { white-space: nowrap; }
+.analytics-scroll td:first-child { min-width: min(18rem, 46vw); font-size: 13px; background: var(--surface); overflow-wrap: break-word; }
 .analytics-track { width: 42%; min-width: 6rem; }
 .analytics-track div { position: relative; height: .625rem; border-radius: .25rem; background: var(--subtle); }
 .analytics-track span { position: absolute; height: 100%; }
@@ -23,7 +26,7 @@
 .analytics-pivot caption { padding: 0 0 .5rem; text-align: left; }
 .analytics-pivot :is(th, td) { min-width: 6rem; }
 .analytics-pivot :is(th, td):not(:first-child) { text-align: right; }
-.analytics-pivot th:first-child { position: sticky; left: 0; background: var(--surface); max-width: min(10rem, 38vw); white-space: normal; overflow-wrap: anywhere; }
+.analytics-pivot th:first-child { position: sticky; left: 0; background: var(--surface); font-size: 13px; max-width: min(18rem, 46vw); white-space: normal; overflow-wrap: break-word; }
 .analytics-options { display: flex; flex-wrap: wrap; gap: .5rem 1rem; min-width: 0; }
 .analytics-options legend { margin-bottom: .35rem; font-size: .875rem; font-weight: 650; }
 .analytics-options label { display: flex; align-items: center; }

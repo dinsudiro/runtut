@@ -1,3 +1,4 @@
+import RowName from './components/RowName';
 import { useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import LoadingRows from './components/LoadingRows';
@@ -153,14 +154,14 @@ export default function WorkPlans({ client, workspace, kind }: { client: Supabas
       items={rows.filter(row => status || !['ditolak', 'dibatalkan'].includes(row.status)).map(row => ({ id: row.id, title: row.name, starts_on: row.starts_on, ends_on: row.ends_on, tone: tones[statusOf(row)],
         detail: <span className="text-sm text-muted">{statusOf(row)} · {row.pic_name}</span> }))} />
       : rows.length === 0 ? <p className="rt-empty">{data.items.length ? `Tidak ada ${label.toLowerCase()} yang cocok.` : `Belum ada ${label.toLowerCase()}.`}</p>
-      : <div className="rt-table-wrap" tabIndex={0} role="region" aria-label={`Daftar ${label}`}><table className="rt-table">
+      : <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label={`Daftar ${label}`}><table className="rt-table">
         <thead><tr><th scope="col">{label}</th><th scope="col">Tanggal</th><th scope="col">{placeLabel}</th><th scope="col">PIC</th>
           {showCosts && <><th scope="col" className="rt-num">Anggaran</th><th scope="col" className="rt-num">Realisasi</th></>}<th scope="col">Status</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id} data-selected={row.id === openId || undefined}>
-          <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}>{row.name}</button><small>{row.code}</small></th>
-          <td className="work-nowrap">{period(row)}</td><td>{row.place ?? '—'}</td><td>{row.pic_name}</td>
-          {showCosts && <><td className="rt-num">{money(row.budget)}</td><td className="rt-num">{money(row.spend)}</td></>}
-          <td><Badge size="md" dot tone={tones[statusOf(row)]}>{statusOf(row)}</Badge></td>
+          <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.name}</RowName></button></th>
+          <td className="work-nowrap" data-label="Tanggal">{period(row)}</td><td data-label={placeLabel}>{row.place ?? '—'}</td><td data-label="PIC">{row.pic_name}</td>
+          {showCosts && <><td className="rt-num" data-label="Anggaran">{money(row.budget)}</td><td className="rt-num" data-label="Realisasi">{money(row.spend)}</td></>}
+          <td data-label="Status"><Badge size="md" dot tone={tones[statusOf(row)]}>{statusOf(row)}</Badge></td>
         </tr>)}</tbody></table></div>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import RowName from './components/RowName';
 import { useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import LoadingRows from './components/LoadingRows';
@@ -113,14 +114,14 @@ export default function WorkTasks({ client, workspace }: { client: SupabaseClien
         id: row.id, title: row.title, starts_on: row.due_on, tone: toneOf(row),
         detail: <span className="text-sm text-muted">{row.status}{scope === 'given' ? ` · ${row.assignee_name}` : ''}</span> }))} />
       : rows.length === 0 ? <p className="rt-empty">{status === 'open' ? 'Tidak ada tugas yang belum selesai.' : 'Tidak ada tugas yang cocok.'}</p>
-      : <div className="rt-table-wrap" tabIndex={0} role="region" aria-label="Daftar tugas"><table className="rt-table">
+      : <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Daftar tugas"><table className="rt-table">
         <thead><tr><th scope="col">Tugas</th><th scope="col">Tenggat</th><th scope="col">Prioritas</th><th scope="col">{scope === 'given' ? 'Untuk' : 'Dari'}</th><th scope="col">Status</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id} data-selected={row.id === openId || undefined}>
-          <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}>{row.title}</button>{row.touchpoint_name && <small>{row.touchpoint_name}</small>}</th>
-          <td className="work-nowrap">{showDate(row.due_on)}{toneOf(row) === 'danger' && <small className="work-late">Terlambat</small>}</td>
-          <td><Badge size="md" tone={priorityTone[row.priority]}>{row.priority}</Badge></td>
-          <td>{scope === 'given' ? row.assignee_name : row.creator_name ?? 'Catatan sendiri'}</td>
-          <td><select className="rt-input work-status" aria-label={`Status ${row.title}`} value={row.status} disabled={busy} onChange={event => change(row, event.target.value)}>
+          <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.title}</RowName></button>{row.touchpoint_name && <small>{row.touchpoint_name}</small>}</th>
+          <td className="work-nowrap" data-label="Tenggat">{showDate(row.due_on)}{toneOf(row) === 'danger' && <small className="work-late">Terlambat</small>}</td>
+          <td data-label="Prioritas"><Badge size="md" tone={priorityTone[row.priority]}>{row.priority}</Badge></td>
+          <td data-label={scope === 'given' ? 'Untuk' : 'Dari'}>{scope === 'given' ? row.assignee_name : row.creator_name ?? 'Catatan sendiri'}</td>
+          <td data-label="Status"><select className="rt-input work-status" aria-label={`Status ${row.title}`} value={row.status} disabled={busy} onChange={event => change(row, event.target.value)}>
             {taskStatuses.map(name => <option key={name}>{name}</option>)}</select></td>
         </tr>)}</tbody></table></div>}
   </div>;

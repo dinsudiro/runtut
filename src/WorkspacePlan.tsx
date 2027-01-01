@@ -1,3 +1,4 @@
+import RowName from './components/RowName';
 import LoadingRows from './components/LoadingRows';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -430,7 +431,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
             const percent = row.measure === '%';
             return <tbody key={row.key}>
               <tr>
-                <th scope="row">{row.title}<small>{[row.unit,row.payer].filter(Boolean).join(' · ')}</small></th>
+                <th scope="row"><RowName>{row.title}</RowName><small>{[row.unit,row.payer].filter(Boolean).join(' · ')}</small></th>
                 <td><Badge size="md" dot tone={statusTone(status)}>{status}</Badge></td>
                 <td>{rowOwner(row)}</td>
                 <td className="plan-table-number">{count(volume,percent)}<small>Target {count(row.volume,percent)}</small>

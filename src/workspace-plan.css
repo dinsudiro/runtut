@@ -43,11 +43,13 @@
 .plan-table-wrap { display:none; }
 @media(min-width:680px) { .plan-board { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(min-width:960px) {
- .plan-table-wrap { display:block; border:1px solid var(--plan-line); border-radius:.85rem; overflow:auto; }
+ .plan-table-wrap { display:block; border:1px solid var(--plan-line); border-radius:.85rem; position:relative; overflow:auto; background:var(--surface); }
  .plan-mobile-list { display:none; }
- .plan-table { border-collapse:collapse; width:100%; text-align:left; font-size:.875rem; }
- .plan-table td,.plan-table th { padding:.65rem; border-bottom:1px solid var(--plan-line); vertical-align:middle; overflow-wrap:anywhere; }
- .plan-table thead { background:var(--subtle); }
+ .plan-table { border-collapse:separate; border-spacing:0; width:100%; text-align:left; font-size:.875rem; }
+ .plan-table td,.plan-table th { padding:.65rem; border-bottom:1px solid var(--plan-line); vertical-align:middle; overflow-wrap:break-word; }
+ .plan-table thead,.plan-table thead th { background:var(--subtle); }
+ .plan-table tbody th { background:var(--surface); }
+ .plan-table thead th:first-child,.plan-table tbody th { position:sticky; left:0; z-index:1; box-shadow:inset -1px 0 var(--plan-line); }
  .plan-table tbody:last-child tr:last-child > * { border-bottom:0; }
  .plan-table small { display:block; color:var(--plan-muted); font-size:.78rem; font-weight:400; }
  .plan-table td:has(.plan-detail) { padding:.8rem 1rem; background:var(--subtle); }

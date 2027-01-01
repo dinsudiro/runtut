@@ -1,3 +1,4 @@
+import RowName from './components/RowName';
 import { Button } from './components/affectui/button-clean';
 import { Badge, type BadgeTone } from './components/affectui/badge-clean';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -27,21 +28,25 @@ function Table({ columns, rows, actions = false, desc = true, initialColumn = 0 
     const order = columns[sort.index] === 'Minat' ? ['Hot', 'Warm', 'Cold'].indexOf(String(x)) - ['Hot', 'Warm', 'Cold'].indexOf(String(y)) : typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'id', { numeric: true });
     return sort.desc ? -order : order;
   });
-  return <div className="rt-table-wrap leads-table-wrap" tabIndex={0} aria-label="Tabel dapat digeser">
+  return <><div className="leads-sort">
+    <label className="rt-label">Urutkan<select className={input} value={sort.index} onChange={e => setSort({ index: Number(e.target.value), desc: false })}>
+      {columns.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></label>
+    <Button variant="secondary" type="button" onClick={() => setSort({ ...sort, desc: !sort.desc })}>{sort.desc ? 'Menurun ↓' : 'Menaik ↑'}</Button>
+  </div><div className="rt-table-wrap rt-cards leads-table-wrap" tabIndex={0} role="region" aria-label="Tabel dapat digeser">
     <table className="rt-table leads-table"><thead><tr>{columns.map((label, index) =>
       <th key={label} scope="col" aria-sort={index === sort.index ? sort.desc ? 'descending' : 'ascending' : 'none'}>
         <button className="px-3 py-3" onClick={() => setSort({ index, desc: index === sort.index ? !sort.desc : false })}>{label} {index === sort.index ? sort.desc ? '↓' : '↑' : '↕'}</button>
       </th>)}{actions && <th scope="col" className="px-3">Aksi</th>}</tr></thead>
     <tbody>{sorted.map(row => <tr key={row.id} >{row.cells.map((value, index) =>
-      index === 0 ? <th key={index} scope="row">{row.display?.[index] ?? (['Waktu', 'Jatuh tempo'].includes(columns[index]) ? time(value == null ? null : String(value)) : value ?? '—')}</th> :
-        <td key={index} className={columns[index] === 'Pendapatan' ? 'rt-num' : undefined}>
+      index === 0 ? <th key={index} scope="row">{row.display?.[index] ?? (columns[index] === 'Waktu' ? time(value == null ? null : String(value)) : value == null ? '—' : <RowName>{String(value)}</RowName>)}</th> :
+        <td key={index} data-label={columns[index]} className={columns[index] === 'Pendapatan' ? 'rt-num' : undefined}>
           {row.display?.[index] ?? (value == null ? '—' : columns[index] === 'Pendapatan' ? money(Number(value)) :
-            columns[index] === 'Follow-up' ? time(String(value)) : ['Minat','Status'].includes(columns[index]) ?
+            ['Follow-up', 'Jatuh tempo'].includes(columns[index]) ? time(String(value)) : ['Minat','Status'].includes(columns[index]) ?
               <Badge size="md" dot tone={tones[String(value)] ?? 'neutral'}>{value}</Badge> : value)}
         </td>)}
-      {actions && <td className="px-3 py-2">{row.action}</td>}</tr>)}</tbody></table>
+      {actions && <td className="px-3 py-2" data-action="">{row.action}</td>}</tr>)}</tbody></table>
     {!rows.length && <p className="p-3 text-sm">Tidak ada data yang cocok.</p>}
-  </div>;
+  </div></>;
 }
 
 export default function CampaignLeads({ client, workspace, canLink }: { client: SupabaseClient; workspace: string; canLink: boolean }) {
@@ -182,18 +187,18 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
       <Table key={tab} initialColumn={1} columns={['Lead', 'Tanggal Lead Masuk', 'Campaign / Layanan', 'Minat', 'Follow-up', 'Status', 'Pendapatan']}
         rows={leads.map(l => ({ id: l.id, cells: [l.name, l.received_on, campaign(l.campaign_id) + ' · ' + l.service, l.interest,
           data.followups.find(f => f.lead_id === l.id && f.due_at && !f.done_at)?.due_at ?? null, l.status, l.revenue],
-          display: { 1: l.received_on ? leadDate(l.received_on) : <Badge size="md" tone="warning">Perlu cek</Badge>, 0: <button className="leads-name text-left font-semibold underline" onClick={() => show('profile', l.id)}>{l.name}<span className="block text-xs font-normal opacity-80">{l.phone}</span></button> },
+          display: { 1: l.received_on ? leadDate(l.received_on) : <Badge size="md" tone="warning">Perlu cek</Badge>, 0: <button className="leads-name text-left font-semibold underline" onClick={() => show('profile', l.id)}><RowName>{l.name}</RowName><span className="block text-xs font-normal opacity-80">{l.phone}</span></button> },
         }))} /> : tab === 'Rekap Campaign' ?
       <Table key={tab} desc={false} columns={['Campaign', 'Lead', 'Terkonversi', ...(canLink ? ['Pendapatan'] : []), 'Perlu cek']}
         rows={[...campaignTotals].map(([id, totals]) => ({
           id, cells: [data.campaigns.find(c => c.id === id)?.name ?? campaign(id), totals.leads, totals.converted,
             ...(canLink ? [totals.revenue] : []), totals.review],
         }))} /> :
-      <Table key={tab} desc={tab !== 'Agenda Follow-up'} actions={tab === 'Agenda Follow-up'}
-        columns={tab === 'Jejak Follow-up' ? ['Waktu', 'Lead', 'Petugas', 'Kanal', 'Hasil', 'Catatan', 'Tindak lanjut'] : ['Jatuh tempo', 'Lead', 'Minat', 'Campaign', 'PIC', 'Aksi berikutnya', 'Status']}
+      <Table key={tab} initialColumn={tab === 'Agenda Follow-up' ? 1 : 0} desc={tab !== 'Agenda Follow-up'} actions={tab === 'Agenda Follow-up'}
+        columns={tab === 'Jejak Follow-up' ? ['Waktu', 'Lead', 'Petugas', 'Kanal', 'Hasil', 'Catatan', 'Tindak lanjut'] : ['Lead', 'Jatuh tempo', 'Minat', 'Campaign', 'PIC', 'Aksi berikutnya', 'Status']}
         rows={followups.map(f => { const l = leadMap.get(f.lead_id)!; return { id: f.id,
           cells: tab === 'Jejak Follow-up' ? [f.created_at, l.name, f.actor, f.channel, f.outcome, f.note, f.next_action ? f.next_action + ' · ' + time(f.due_at) : null] :
-            [f.due_at, l.name, l.interest, campaign(l.campaign_id), pic(l.pic_id), f.next_action, agendaStatus(f)],
+            [l.name, f.due_at, l.interest, campaign(l.campaign_id), pic(l.pic_id), f.next_action, agendaStatus(f)],
           action: f.done_at ? '—' : <Button variant="secondary"  onClick={() => show('followup', l.id)}>Catat hasil / Jadwal ulang</Button> }; })} />)}
       </section>
     {panel && <section className="leads-detail rt-card min-w-0 space-y-4" aria-label="Rincian lead">
