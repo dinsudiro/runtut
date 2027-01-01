@@ -1,0 +1,197 @@
+import { useEffect, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { ArrowLeft } from 'lucide-react';
+import LoadingRows from './components/LoadingRows';
+import RowName from './components/RowName';
+import { Badge } from './components/affectui/badge-clean';
+import { Button } from './components/affectui/button-clean';
+import { showDate, type Person } from './useWork';
+import './work.css';
+
+type Dim = 'payer' | 'procedure' | 'ucc' | 'partner' | 'plan' | 'unit' | 'source';
+type Row = { key: string; name: string | null; visits: number; revenue: number };
+type Plan = { id: string; kind: 'event' | 'campaign'; name: string; visits: number; revenue: number; own: number };
+type Summary = {
+  manager: boolean; me: string; person: string; from: string; to: string; people: Person[];
+  total: { visits: number; revenue: number; blank: number };
+  groups: Partial<Record<Dim, Row[]>>; plans: Plan[]; members: Row[] | null;
+};
+type Patient = {
+  id: string; patient_name: string; registration: string | null; discharged_on: string; unit: string | null; payer_name: string | null;
+  revenue: number | null; source: string | null; pic_name: string | null; procedures: string | null; ucc: string | null; partner: string | null; plan: string | null;
+};
+type Patients = { total: number; revenue: number; rows: Patient[] };
+type Drill = { title: string; dim?: Dim | 'event'; key?: string; note?: string };
+
+// Judul rincian, dan nama untuk kunjungan yang isiannya kosong.
+const dims: [Dim, string, string][] = [
+  ['payer', 'Penjamin', 'Tanpa penjamin'], ['procedure', 'Tindakan', 'Tindakan belum dicatat'], ['ucc', 'Teman UCC', 'Bukan rujukan Teman UCC'],
+  ['partner', 'Mitra', 'Tanpa mitra'], ['plan', 'Event & campaign', 'Bukan dari event atau campaign'], ['unit', 'Unit layanan', 'Tanpa unit'],
+  ['source', 'Dasar hitungan', 'Belum ada PIC'],
+];
+const sources: Record<string, string> = { kunjungan: 'PIC ditetapkan di kunjungan', teman_ucc: 'PIC Teman UCC', mitra: 'PIC mitra', tipe_penjamin: 'PIC tipe penjamin' };
+const periods = [['latest', 'Bulan data terakhir'], ['month', 'Bulan ini'], ['previous', 'Bulan lalu'], ['quarter', '3 bulan terakhir'], ['year', 'Tahun ini'], ['last-year', 'Tahun lalu'], ['custom', 'Pilih tanggal']] as const;
+type Period = typeof periods[number][0];
+const pageSize = 25, topRows = 10;
+const number = new Intl.NumberFormat('id-ID');
+const rupiah = (value: number | null) => value === null ? '—' : 'Rp ' + number.format(value);
+
+function rangeOf(period: Period): { from: string; to: string } | null {
+  const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()).split('-').map(Number);
+  const day = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+  if (period === 'month') return { from: day(year, month - 1, 1), to: day(year, month, 0) };
+  if (period === 'previous') return { from: day(year, month - 2, 1), to: day(year, month - 1, 0) };
+  if (period === 'quarter') return { from: day(year, month - 3, 1), to: day(year, month, 0) };
+  if (period === 'year') return { from: day(year, 0, 1), to: day(year, 11, 31) };
+  if (period === 'last-year') return { from: day(year - 1, 0, 1), to: day(year - 1, 11, 31) };
+  return null;
+}
+
+export default function MyContribution({ client, workspace }: { client: SupabaseClient; workspace: string }) {
+  const [period, setPeriod] = useState<Period>('latest');
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [draft, setDraft] = useState({ from: '', to: '' });
+  const [person, setPerson] = useState('');
+  const [dim, setDim] = useState<Dim>('payer');
+  const [full, setFull] = useState(false);
+  const [data, setData] = useState<Summary>();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [drill, setDrill] = useState<Drill | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    setLoading(true); setFailed(false);
+    void client.rpc('runtut_contribution', { w: workspace, action: 'summary', payload: { ...range, person } }).abortSignal(abort.signal).then(result => {
+      if (abort.signal.aborted) return;
+      setLoading(false);
+      if (result.error) setFailed(true); else setData(result.data as Summary);
+    });
+    return () => abort.abort();
+  }, [client, workspace, range, person, attempt]);
+
+  function open(next: Drill) { opener.current = document.activeElement as HTMLElement | null; setDrill(next); window.scrollTo({ top: 0 }); }
+  const retry = <p role="alert" className="rt-notice" data-tone="danger">Kontribusi gagal dimuat. <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></p>;
+  if (!data) return failed ? retry : <LoadingRows label="Memuat kontribusi…" />;
+
+  const all = data.person === 'all';
+  const label = all ? 'Semua anggota' : data.person === 'none' ? 'Belum ada PIC' : data.people.find(item => item.id === data.person)?.name ?? '';
+  const [, dimLabel, blankName] = dims.find(([key]) => key === dim)!;
+  const rows = data.groups[dim] ?? [];
+  const nameOf = (row: Row) => row.key === '' ? blankName : dim === 'source' ? sources[row.key] ?? row.key : row.name ?? 'Nama tidak tersedia';
+  const choosePerson = (value: string) => { setFull(false); setPerson(value); };
+  const between = `${showDate(data.from)} sampai ${showDate(data.to)}`;
+  return <>
+    {drill && <ContributionPatients client={client} workspace={workspace} drill={drill} scope={{ from: data.from, to: data.to, person: data.person }}
+      manager={data.manager} context={[data.manager ? label : '', between].filter(Boolean).join(' · ')}
+      onClose={() => { setDrill(null); requestAnimationFrame(() => opener.current?.focus()); }} />}
+    <div className="space-y-4" hidden={Boolean(drill)}>
+      <div className="rt-toolbar">
+        <label className="rt-label">Periode<select className="rt-input" value={period} onChange={event => {
+          const next = event.target.value as Period; setPeriod(next); setFull(false);
+          if (next === 'custom') setDraft({ from: data.from, to: data.to }); else setRange(rangeOf(next));
+        }}>{periods.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
+        {data.manager && <label className="rt-label">Anggota<select className="rt-input" value={data.person} onChange={event => choosePerson(event.target.value)}>
+          <option value="all">Semua anggota</option>
+          {data.people.map(item => <option key={item.id} value={item.id}>{item.name}{item.me ? ' (saya)' : ''}</option>)}
+          <option value="none">Belum ada PIC</option></select></label>}
+      </div>
+      {period === 'custom' && <form className="rt-toolbar" aria-label="Pilih tanggal" onSubmit={event => { event.preventDefault(); setFull(false); setRange({ ...draft }); }}>
+        <label className="rt-label">Dari<input type="date" className="rt-input" required max={draft.to || undefined} value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
+        <label className="rt-label">Sampai<input type="date" className="rt-input" required min={draft.from || undefined} value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
+        <Button type="submit" variant="secondary">Terapkan</Button>
+      </form>}
+      {failed && retry}
+      <p className="text-muted" role="status">{loading ? 'Memuat…' : `Pasien keluar ${between}`}</p>
+
+      <dl className="contribution-total" aria-busy={loading}>
+        <div className="rt-card"><dt>{all ? 'Pendapatan semua anggota' : data.manager ? 'Pendapatan kontribusi' : 'Pendapatan kontribusi saya'}</dt><dd>{rupiah(data.total.revenue)}</dd></div>
+        <div className="rt-card"><dt>Kunjungan</dt><dd>{number.format(data.total.visits)}</dd>
+          {data.total.blank > 0 && <dd className="contribution-note">{number.format(data.total.blank)} belum ada nominal</dd>}</div>
+      </dl>
+
+      {data.total.visits === 0 ? <div className="rt-empty"><p>Belum ada kunjungan yang dihitung pada periode ini.</p>
+        {period !== 'latest' && <Button type="button" variant="secondary" onClick={() => { setPeriod('latest'); setRange(null); }}>Lihat bulan data terakhir</Button>}</div> : <>
+        <div className="rt-actions"><Button type="button" variant="secondary" onClick={() => open({ title: 'Semua kunjungan' })}>Lihat {number.format(data.total.visits)} kunjungan</Button></div>
+        {data.members && <section className="space-y-3" aria-label="Kontribusi per anggota">
+          <h2 className="font-semibold">Per anggota</h2>
+          <ContributionTable label="Kontribusi per anggota" first="Anggota" rows={data.members} nameOf={row => row.key === 'none' ? 'Belum ada PIC' : row.name ?? '—'} onOpen={row => choosePerson(row.key)} />
+        </section>}
+        <section className="space-y-3" aria-label="Rincian kontribusi">
+          <h2 className="font-semibold">Rincian</h2>
+          <nav className="runtut-tabs" aria-label="Rincian berdasarkan">{dims.map(([key, name]) => <button key={key} type="button" aria-current={dim === key ? 'page' : undefined}
+            onClick={() => { setDim(key); setFull(false); }}>{name}</button>)}</nav>
+          {dim === 'procedure' && <p className="text-muted">Satu kunjungan bisa punya beberapa tindakan, jadi jumlah baris di sini bisa lebih besar dari totalnya.</p>}
+          {dim === 'source' && <p className="text-muted">Tiap kunjungan dihitung untuk satu PIC. Urutannya: PIC di kunjungan, Teman UCC, mitra, lalu tipe penjamin.</p>}
+          <ContributionTable label={`Kontribusi per ${dimLabel}`} first={dimLabel} rows={full ? rows : rows.slice(0, topRows)} nameOf={nameOf}
+            onOpen={row => open({ title: nameOf(row), dim, key: row.key })} />
+          {rows.length > topRows && <Button type="button" variant="ghost" onClick={() => setFull(!full)}>{full ? 'Tampilkan 10 teratas' : `Tampilkan semua ${number.format(rows.length)}`}</Button>}
+        </section>
+      </>}
+      {data.plans.length > 0 && <section className="space-y-3" aria-label="Pendapatan dari event dan campaign">
+        <h2 className="font-semibold">{all ? 'Pendapatan dari event dan campaign' : data.manager ? 'Pendapatan dari event dan campaign yang dikelola' : 'Pendapatan dari event dan campaign saya'}</h2>
+        <p className="text-muted">{all ? 'Sudah termasuk di total di atas, jadi jangan dijumlahkan lagi.' : 'Semua pasien dari event dan campaign ini, termasuk yang PIC-nya orang lain. Tidak ditambahkan ke kontribusi di atas.'}</p>
+        <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Pendapatan event dan campaign"><table className="rt-table">
+          <thead><tr><th scope="col">Nama</th><th scope="col">Jenis</th><th scope="col" className="rt-num">Kunjungan</th>{!all && <th scope="col" className="rt-num">Masuk kontribusi</th>}<th scope="col" className="rt-num">Pendapatan</th></tr></thead>
+          <tbody>{data.plans.map(plan => <tr key={plan.id}>
+            <th scope="row">{data.manager || plan.own > 0 ? <button type="button" className="work-link" onClick={() => open({ title: plan.name, dim: 'event', key: plan.id,
+              note: !data.manager && plan.own < plan.visits ? `${number.format(plan.visits - plan.own)} pasien lain dihitung untuk PIC lain, jadi datanya tidak ditampilkan.` : undefined })}><RowName>{plan.name}</RowName></button> : <RowName>{plan.name}</RowName>}</th>
+            <td data-label="Jenis"><Badge size="md" tone="neutral">{plan.kind === 'event' ? 'Event' : 'Campaign'}</Badge></td>
+            <td className="rt-num" data-label="Kunjungan">{number.format(plan.visits)}</td>
+            {!all && <td className="rt-num" data-label="Masuk kontribusi">{number.format(plan.own)}</td>}
+            <td className="rt-num" data-label="Pendapatan">{rupiah(plan.revenue)}</td></tr>)}</tbody></table></div>
+      </section>}
+    </div>
+  </>;
+}
+
+function ContributionTable({ label, first, rows, nameOf, onOpen }: { label: string; first: string; rows: Row[]; nameOf: (row: Row) => string; onOpen: (row: Row) => void }) {
+  return <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label={label}><table className="rt-table">
+    <thead><tr><th scope="col">{first}</th><th scope="col" className="rt-num">Kunjungan</th><th scope="col" className="rt-num">Pendapatan</th></tr></thead>
+    <tbody>{rows.map(row => <tr key={row.key}><th scope="row"><button type="button" className="work-link" onClick={() => onOpen(row)}><RowName>{nameOf(row)}</RowName></button></th>
+      <td className="rt-num" data-label="Kunjungan">{number.format(row.visits)}</td><td className="rt-num" data-label="Pendapatan">{rupiah(row.revenue)}</td></tr>)}</tbody></table></div>;
+}
+
+function ContributionPatients({ client, workspace, drill, scope, manager, context, onClose }: {
+  client: SupabaseClient; workspace: string; drill: Drill; scope: { from: string; to: string; person: string }; manager: boolean; context: string; onClose: () => void;
+}) {
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<Patients>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { from, to, person } = scope;
+  const { dim, key } = drill;
+  useEffect(() => { heading.current?.focus(); }, []);
+  useEffect(() => {
+    const abort = new AbortController();
+    setFailed(false);
+    void client.rpc('runtut_contribution', { w: workspace, action: 'patients', payload: { from, to, person, dim, key, offset: page * pageSize } }).abortSignal(abort.signal).then(result => {
+      if (abort.signal.aborted) return;
+      if (result.error) setFailed(true); else setData(result.data as Patients);
+    });
+    return () => abort.abort();
+  }, [client, workspace, from, to, person, dim, key, page, attempt]);
+  return <section className="space-y-4" aria-label="Daftar pasien">
+    <Button type="button" variant="ghost" onClick={onClose}><span className="rt-actions"><ArrowLeft size={16} aria-hidden="true" />Kembali ke kontribusi</span></Button>
+    <div><h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{drill.title}</h2><p className="text-muted">{context}</p></div>
+    {failed && <p role="alert" className="rt-notice" data-tone="danger">Daftar pasien gagal dimuat. <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></p>}
+    {!data ? !failed && <LoadingRows label="Memuat pasien…" /> : <>
+      <p role="status">{number.format(data.total)} kunjungan · {rupiah(data.revenue)}</p>
+      {drill.note && <p className="text-muted">{drill.note}</p>}
+      {data.rows.length > 0 && <div className="rt-table-wrap rt-cards contribution-patients" tabIndex={0} role="region" aria-label="Pasien"><table className="rt-table">
+        <thead><tr><th scope="col">Pasien</th><th scope="col">Tanggal keluar</th><th scope="col">Unit</th><th scope="col">Penjamin</th><th scope="col" className="rt-num">Pendapatan</th><th scope="col">Tindakan</th><th scope="col">Asal</th><th scope="col">Dasar hitungan</th></tr></thead>
+        <tbody>{data.rows.map(row => <tr key={row.id}>
+          <th scope="row"><RowName>{row.patient_name}</RowName><small>{row.registration ?? 'Tanpa registrasi'}</small></th>
+          <td className="work-nowrap" data-label="Tanggal keluar">{showDate(row.discharged_on)}</td><td data-label="Unit">{row.unit ?? '—'}</td><td data-label="Penjamin">{row.payer_name ?? '—'}</td>
+          <td className="rt-num" data-label="Pendapatan">{rupiah(row.revenue)}</td><td data-label="Tindakan">{row.procedures ?? '—'}</td>
+          <td data-label="Asal">{[row.ucc, row.partner, row.plan].filter(Boolean).join(', ') || '—'}</td>
+          <td data-label="Dasar hitungan">{row.source ? sources[row.source] : 'Belum ada PIC'}{manager && row.pic_name && <small>{row.pic_name}</small>}</td></tr>)}</tbody></table></div>}
+      {data.total > pageSize && <nav className="rt-pager" aria-label="Halaman pasien">
+        <Button variant="secondary" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
+        <span>{page + 1} / {number.format(Math.ceil(data.total / pageSize))}</span>
+        <Button variant="secondary" type="button" disabled={(page + 1) * pageSize >= data.total} onClick={() => setPage(page + 1)}>Berikutnya</Button></nav>}
+    </>}
+  </section>;
+}
