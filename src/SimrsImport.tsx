@@ -1,3 +1,4 @@
+import RowName from './components/RowName';
 import { Upload } from 'lucide-react';
 import { Button } from './components/affectui/button-clean';
 import { useEffect, useRef, useState } from 'react';
@@ -310,14 +311,14 @@ export default function SimrsImport({ client, workspace }: {
             <Button variant="secondary" type="button" disabled={(issuePage + 1) * 25 >= preview.notes.length} onClick={() => setIssuePage((page) => page + 1)}>Berikutnya</Button>
           </nav>}
         </details>}
-        {!saved && preview.rows.length > 0 && <div className="rt-table-wrap" role="region" aria-label="Pratinjau impor" tabIndex={0}>
+        {!saved && preview.rows.length > 0 && <div className="rt-table-wrap rt-cards" role="region" aria-label="Pratinjau impor" tabIndex={0}>
           <table className="rt-table">
             <thead><tr>{['Pasien', 'Registrasi', 'Tanggal keluar', 'Unit', 'Penjamin', 'Dokter', 'Pendapatan'].map(label =>
               <th key={label} scope="col" className={label === 'Pendapatan' ? 'rt-num' : undefined}>{label}</th>)}</tr></thead>
             <tbody>{preview.rows.slice(0, 5).map(row => <tr key={row.registration}>
-              <th scope="row">{row.patient_name}</th><td>{row.registration}</td><td>{row.discharged_on}</td>
-              <td>{row.unit}</td><td>{row.payer_name}</td><td>{row.doctor_name ?? '—'}</td>
-              <td className="rt-num">{row.revenue === null ? '—' : 'Rp ' + numberFormat.format(Number(row.revenue))}</td>
+              <th scope="row"><RowName>{row.patient_name}</RowName></th><td data-label="Registrasi">{row.registration}</td><td data-label="Tanggal keluar">{row.discharged_on}</td>
+              <td data-label="Unit">{row.unit}</td><td data-label="Penjamin">{row.payer_name}</td><td data-label="Dokter">{row.doctor_name ?? '—'}</td>
+              <td className="rt-num" data-label="Pendapatan">{row.revenue === null ? '—' : 'Rp ' + numberFormat.format(Number(row.revenue))}</td>
             </tr>)}</tbody>
           </table>
         </div>}

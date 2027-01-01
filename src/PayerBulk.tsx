@@ -1,3 +1,4 @@
+import RowName from './components/RowName';
 import { Button } from './components/affectui/button-clean';
 import { useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -102,11 +103,11 @@ export default function PayerBulk({ client, workspace, onSaved }: {
     {preview && <div className="space-y-2 text-sm">
       <p>{preview.entries.length} penjamin unik. {preview.duplicates} duplikat identik dilewati.</p>
       <p>Impor menambah penjamin baru dan memperbarui tipe penjamin yang sudah ada.</p>
-      <div className="rt-table-wrap max-h-56 overflow-auto" tabIndex={0} aria-label="Pratinjau penjamin">
+      <div className="rt-table-wrap rt-cards rt-cards-compact max-h-56 overflow-auto" tabIndex={0} aria-label="Pratinjau penjamin">
         <table className="rt-table">
           <thead><tr><th scope="col">Penjamin</th><th scope="col">Tipe Penjamin</th><th scope="col">PIC Utama</th></tr></thead>
           <tbody>{preview.entries.map(row => <tr key={key(row.name)}>
-            <th scope="row">{row.name}</th><td>{row.payer_type}</td><td>{row.pic || '—'}</td>
+            <th scope="row"><RowName>{row.name}</RowName></th><td data-label="Tipe Penjamin">{row.payer_type}</td><td data-label="PIC Utama">{row.pic || '—'}</td>
           </tr>)}</tbody>
         </table>
       </div>
