@@ -207,9 +207,14 @@ body:has(dialog[open]) { overflow:hidden; }
 .visit-card-label { display:none; }
 .visit-filter-toggle { width:fit-content; cursor:pointer; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); font-weight:550; }
 .visit-edit-actions { position:sticky; bottom:0; padding-block:8px; background:var(--surface); }
+@media (min-width:960px) { .simrs-rows td[data-label="Alasan"] { min-width:230px; } .simrs-rows td[data-label="Penjamin"] { min-width:190px; } }
 .simrs-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:12px; }
 .simrs-summary [data-tone="neutral"] { background:var(--subtle); }
-.simrs-summary dd { font-size:26px; line-height:32px; font-weight:650; font-variant-numeric:tabular-nums; }
+.simrs-summary button { display:flex; flex-direction:column; text-align:left; border:2px solid transparent; }
+.simrs-summary button:enabled { cursor:pointer; }
+.simrs-summary button:enabled:hover { border-color:var(--control); }
+.simrs-summary button[aria-pressed="true"] { border-color:currentColor; }
+.simrs-summary strong { font-size:26px; line-height:32px; font-weight:650; font-variant-numeric:tabular-nums; }
 .approval-data { grid-template-columns:repeat(2,minmax(0,1fr)); }
 
 /* Di bawah 960px tabel daftar menjadi kartu. Label kolom berasal dari data-label. */

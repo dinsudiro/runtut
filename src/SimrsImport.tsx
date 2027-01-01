@@ -1,7 +1,7 @@
 import RowName from './components/RowName';
 import { Upload } from 'lucide-react';
 import { Button } from './components/affectui/button-clean';
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const ummiWorkspaceId = '4731e646-f571-4b2b-a8be-744ebd93cb25';
@@ -31,10 +31,18 @@ type Visit = {
   admitted_on: string; discharged_on: string; unit: string;
   payer_name: string; payer_group: string | null; doctor_name: string | null; revenue: string | null;
 };
-type Issue = { row: number; reason: string };
+type Listed = { row: number; reason?: string };
+// Kotak ringkasan. Tiap kotak menyimpan nomor barisnya supaya bisa dibuka.
+const groups = [
+  ['ready', 'Siap disimpan', 'success'], ['excluded', 'Dikecualikan karena penjamin', 'neutral'],
+  ['mother', 'Perlu cek penjamin ibu', 'neutral'], ['invalid', 'Tidak valid', 'danger'],
+  ['repeated', 'Duplikat file', 'neutral'], ['existing', 'Sudah ada', 'neutral'],
+  ['grouped', 'Baris baru dengan Group', 'neutral'], ['filled', 'Data lama dilengkapi Group', 'success'],
+] as const;
+type Group = typeof groups[number][0];
 type GroupFill = { registration: string; payer_group: string };
 type ImportRow = Visit & { sourceRow: number };
-type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; motherReview: number; grouped: number; fills: GroupFill[]; fillable: number; notes: Issue[] };
+type Preview = { rows: ImportRow[]; fills: GroupFill[]; lists: Record<Group, Listed[]> };
 type SavedResult = { inserted: number; filled: number; duplicates: number; excluded: number; confirmed: number; attempted: number };
 const numberFormat = new Intl.NumberFormat('id-ID');
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -95,7 +103,7 @@ const registrationKey = (value: string) => value.trim().toLowerCase();
 const newbornName = /^by\.?\s+ny(?:[.\s]|$)/i;
 
 function validate(source: Source, mapping: Mapping, workspace: string): Preview {
-  const preview: Preview = { rows: [], errors: 0, fileDuplicates: 0, serverDuplicates: 0, excluded: 0, motherReview: 0, grouped: 0, fills: [], fillable: 0, notes: [] };
+  const preview: Preview = { rows: [], fills: [], lists: { ready: [], excluded: [], mother: [], invalid: [], repeated: [], existing: [], grouped: [], filled: [] } };
   const seen = new Set<string>();
   const visitsByRegistration = new Map<string, string[][]>();
   if (workspace === ummiWorkspaceId && mapping.mother_registration >= 0) {
@@ -111,8 +119,7 @@ function validate(source: Source, mapping: Mapping, workspace: string): Preview 
     const get = (key: Field) => row[mapping[key]] ?? '';
     const payer_name = get('payer_name');
     if (workspace === ummiWorkspaceId && excludedPayers.has(payerKey(payer_name))) {
-      preview.excluded += 1;
-      preview.notes.push({ row: i + 1, reason: 'Penjamin dikecualikan dari impor SIMRS' });
+      preview.lists.excluded.push({ row: i + 1, reason: 'Penjamin dikecualikan dari impor SIMRS' });
       return;
     }
     if (workspace === ummiWorkspaceId && newbornName.test(get('patient_name'))) {
@@ -128,13 +135,11 @@ function validate(source: Source, mapping: Mapping, workspace: string): Preview 
         maternalPayer && maternalAdmit && maternalDischarge && babyAdmit &&
         maternalAdmit <= babyAdmit && babyAdmit <= maternalDischarge;
       if (!isMatched) {
-        preview.motherReview += 1;
-        preview.notes.push({ row: i + 1, reason: 'Perlu cek penjamin ibu: registrasi rawat inap persalinan belum cocok' });
+        preview.lists.mother.push({ row: i + 1, reason: 'Perlu cek penjamin ibu: registrasi rawat inap persalinan belum cocok' });
         return;
       }
       if (excludedPayers.has(maternalPayer)) {
-        preview.excluded += 1;
-        preview.notes.push({ row: i + 1, reason: 'Bayi By Ny dikecualikan: penjamin persalinan ibu BPJS' });
+        preview.lists.excluded.push({ row: i + 1, reason: 'Bayi By Ny dikecualikan: penjamin persalinan ibu BPJS' });
         return;
       }
     }
@@ -156,8 +161,7 @@ function validate(source: Source, mapping: Mapping, workspace: string): Preview 
       if (!doctor_name && insurance === null && billing === null) throw new Error('Nama dokter kosong dan tidak ada nominal billing atau asuransi');
       const key = registration.toLowerCase();
       if (seen.has(key)) {
-        preview.fileDuplicates += 1;
-        preview.notes.push({ row: i + 1, reason: 'Duplikat registrasi di file' });
+        preview.lists.repeated.push({ row: i + 1, reason: 'Duplikat registrasi di file' });
         return;
       }
       seen.add(key);
@@ -165,12 +169,58 @@ function validate(source: Source, mapping: Mapping, workspace: string): Preview 
         mrn: get('mrn') || null, unit, payer_name, payer_group: groupName(get('payer_group')), doctor_name: doctor_name || null,
         revenue: insurance ?? billing });
     } catch (error) {
-      preview.errors += 1;
-      preview.notes.push({ row: i + 1, reason: (error as Error).message });
+      preview.lists.invalid.push({ row: i + 1, reason: (error as Error).message });
     }
   });
   return preview;
 }
+
+const pageSize = 25;
+const shown = (value: string) => value || '—';
+function revenueOf(get: (key: Field) => string) {
+  try { return amount(get('insurance')) ?? amount(get('billing')); } catch { return get('insurance') || get('billing'); }
+}
+
+// Isi satu kotak ringkasan, dibaca langsung dari file yang dipilih.
+const ImportRows = forwardRef<HTMLElement, {
+  source: Source; mapping: Mapping; group: Group; items: Listed[]; page: number; onPage: (page: number) => void;
+}>(function ImportRows({ source, mapping, group, items, page, onPage }, ref) {
+  const label = groups.find(([key]) => key === group)![1];
+  const reasons = new Map<string, number>();
+  for (const { reason } of items) if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  const pages = Math.ceil(items.length / pageSize);
+  return <section ref={ref} className="simrs-rows scroll-my-20 space-y-3" aria-label={label}>
+    <h3 className="font-semibold">{label} · {numberFormat.format(items.length)} baris</h3>
+    {reasons.size > 0 && <ul className="text-muted">
+      {[...reasons].sort((a, b) => b[1] - a[1]).map(([reason, count]) => <li key={reason}>{reason}: {numberFormat.format(count)}</li>)}
+    </ul>}
+    <div className="rt-table-wrap rt-cards" role="region" aria-label={`Daftar ${label}`} tabIndex={0}>
+      <table className="rt-table">
+        <thead><tr>{['Pasien', ...(reasons.size > 1 ? ['Alasan'] : []), 'Registrasi', 'Tanggal masuk', 'Tanggal keluar', 'Unit', 'Penjamin', 'Group', 'Dokter', 'Pendapatan', 'Baris'].map((name) =>
+          <th key={name} scope="col" className={name === 'Pendapatan' || name === 'Baris' ? 'rt-num' : undefined}>{name}</th>)}</tr></thead>
+        <tbody>{items.slice(page * pageSize, (page + 1) * pageSize).map(({ row, reason }) => {
+          const get = (key: Field) => source.rows[row - 1][mapping[key]] ?? '';
+          const revenue = revenueOf(get);
+          return <tr key={row}>
+            <th scope="row"><RowName>{get('patient_name') || 'Tanpa nama'}</RowName></th>
+            {reasons.size > 1 && <td className="col-span-2" data-label="Alasan">{reason}</td>}
+            <td data-label="Registrasi">{shown(get('registration'))}</td>
+            <td data-label="Tanggal masuk">{shown(get('admitted_on'))}</td><td data-label="Tanggal keluar">{shown(get('discharged_on'))}</td>
+            <td data-label="Unit">{shown(get('unit'))}</td><td data-label="Penjamin">{shown(get('payer_name'))}</td>
+            <td data-label="Group">{groupName(get('payer_group')) ?? '—'}</td><td data-label="Dokter">{shown(get('doctor_name'))}</td>
+            <td className="rt-num" data-label="Pendapatan">{!revenue ? '—' : Number.isFinite(Number(revenue)) ? 'Rp ' + numberFormat.format(Number(revenue)) : revenue}</td>
+            <td className="rt-num" data-label="Baris">{numberFormat.format(row)}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+    {pages > 1 && <nav aria-label={`Halaman ${label}`} className="flex flex-wrap items-center gap-2">
+      <Button variant="secondary" type="button" disabled={page === 0} onClick={() => onPage(page - 1)}>Sebelumnya</Button>
+      <span>{page + 1} / {numberFormat.format(pages)}</span>
+      <Button variant="secondary" type="button" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>Berikutnya</Button>
+    </nav>}
+  </section>;
+});
 
 export default function SimrsImport({ client, workspace }: {
   client: SupabaseClient; workspace: string;
@@ -179,15 +229,22 @@ export default function SimrsImport({ client, workspace }: {
   const [mapping, setMapping] = useState<Mapping | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [saved, setSaved] = useState<SavedResult | null>(null);
-  const [issuePage, setIssuePage] = useState(0);
+  const [open, setOpen] = useState<{ group: Group; page: number } | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
+  const show = (group: Group | null) => setOpen(group && { group, page: 0 });
+
+  // Di laptop kotak angka tetap terlihat di atas tabel. Di HP langsung ke daftarnya.
+  const reveal = () => (window.matchMedia('(min-width:960px)').matches ? summary : panel).current?.scrollIntoView({ block: 'start' });
+
   async function load(file: File) {
-    setBusy(true); setSource(null); setMapping(null); setPreview(null); setSaved(null); setIssuePage(0); setStatus('Membaca file…'); setError('');
+    setBusy(true); setSource(null); setMapping(null); setPreview(null); setSaved(null); setStatus('Membaca file…'); setError('');
     try {
       const result = await readSimrs(file);
       setSource(result);
@@ -201,21 +258,21 @@ export default function SimrsImport({ client, workspace }: {
   }
 
   // Kunjungan yang sudah tersimpan hanya dilengkapi Group-nya bila masih kosong.
-  async function fillGroups(items: GroupFill[], save: boolean, signal: AbortSignal) {
-    let total = 0;
+  async function fillGroups<T>(items: GroupFill[], mode: 'list' | 'save', signal: AbortSignal) {
+    const results: T[] = [];
     for (let i = 0; i < items.length; i += 2000) {
-      const response = await client.rpc('runtut_partners', { w: workspace, action: 'fill', payload: { save, items: items.slice(i, i + 2000) } }).abortSignal(signal);
+      const response = await client.rpc('runtut_partners', { w: workspace, action: 'fill', payload: { [mode]: true, items: items.slice(i, i + 2000) } }).abortSignal(signal);
       if (response.error) throw Error('fill groups');
-      total += Number(response.data);
+      results.push(response.data as T);
     }
-    return total;
+    return results;
   }
 
   async function check() {
     if (!source || !mapping || controller.current) return;
     const abort = new AbortController();
     controller.current = abort;
-    setBusy(true); setPreview(null); setSaved(null); setIssuePage(0); setError(''); setStatus('Memvalidasi dan mengecek duplikat…');
+    setBusy(true); setPreview(null); setSaved(null); setError(''); setStatus('Memvalidasi dan mengecek duplikat…');
     try {
       const result = validate(source, mapping, workspace);
       const duplicates = new Set<string>();
@@ -231,18 +288,21 @@ export default function SimrsImport({ client, workspace }: {
         }));
         setStatus(`Duplikat diperiksa ${numberFormat.format(Math.min(i + 8000, keys.length))} / ${numberFormat.format(keys.length)}.`);
       }
-      const fills: GroupFill[] = [];
-      result.rows = result.rows.filter(({ registration, sourceRow, payer_group }) => {
-        if (!duplicates.has(registration.toLowerCase())) return true;
-        if (payer_group) fills.push({ registration, payer_group });
-        result.notes.push({ row: sourceRow, reason: 'Registrasi sudah ada di workspace' });
+      const { lists } = result;
+      const candidates: ImportRow[] = [];
+      result.rows = result.rows.filter((row) => {
+        if (!duplicates.has(row.registration.toLowerCase())) return true;
+        if (row.payer_group) candidates.push(row);
+        lists.existing.push({ row: row.sourceRow });
         return false;
       });
-      result.notes.sort((a, b) => a.row - b.row);
-      result.serverDuplicates = duplicates.size;
-      result.grouped = result.rows.filter(row => row.payer_group).length;
-      result.fills = fills;
-      if (fills.length) result.fillable = await fillGroups(fills, false, abort.signal);
+      lists.ready = result.rows.map((row) => ({ row: row.sourceRow }));
+      lists.grouped = result.rows.filter((row) => row.payer_group).map((row) => ({ row: row.sourceRow }));
+      const items = candidates.map(({ registration, payer_group }) => ({ registration, payer_group: payer_group! }));
+      const gaps = new Set((await fillGroups<string[]>(items, 'list', abort.signal)).flat());
+      result.fills = items.filter(({ registration }) => gaps.has(registration.trim().toLowerCase()));
+      lists.filled = candidates.filter(({ registration }) => gaps.has(registration.trim().toLowerCase())).map((row) => ({ row: row.sourceRow }));
+      show(groups.find(([key]) => lists[key].length)?.[0] ?? null);
       setPreview(result); setStatus('Pratinjau siap.');
     } catch {
       abort.abort(); setStatus(''); setError('Cek duplikat gagal. Coba periksa lagi.');
@@ -250,7 +310,7 @@ export default function SimrsImport({ client, workspace }: {
   }
 
   async function save() {
-    if (!preview || !(preview.rows.length || preview.fillable) || controller.current) return;
+    if (!preview || !(preview.rows.length || preview.fills.length) || controller.current) return;
     const abort = new AbortController();
     controller.current = abort;
     setBusy(true); setError('');
@@ -265,9 +325,9 @@ export default function SimrsImport({ client, workspace }: {
         if (response.error || !response.data) throw Error('save failed');
         inserted += response.data.inserted; duplicates += response.data.duplicates; excluded += response.data.excluded ?? 0; checked += chunk.length;
       }
-      if (preview.fillable) {
+      if (preview.fills.length) {
         setStatus('Melengkapi Group pada kunjungan lama…');
-        filled = await fillGroups(preview.fills, true, abort.signal);
+        filled = (await fillGroups<number>(preview.fills, 'save', abort.signal)).reduce((sum, count) => sum + Number(count), 0);
       }
       setStatus(`${numberFormat.format(inserted)} kunjungan disimpan. ${numberFormat.format(duplicates)} duplikat baru dilewati.${filled ? ` ${numberFormat.format(filled)} kunjungan lama dilengkapi Group-nya.` : ''}`);
     } catch {
@@ -296,7 +356,7 @@ export default function SimrsImport({ client, workspace }: {
         {fields.map(([key, label,, required]) => <label key={key} className="block">
           {label}{required && ' (wajib)'}
           <select className="rt-input mt-1 block w-full" value={mapping[key]} disabled={busy}
-            onChange={(event) => { setMapping({ ...mapping, [key]: Number(event.target.value) }); setPreview(null); setSaved(null); setIssuePage(0); setStatus(''); }}>
+            onChange={(event) => { setMapping({ ...mapping, [key]: Number(event.target.value) }); setPreview(null); setSaved(null); setStatus(''); }}>
             <option value={-1}>Pilih kolom</option>
             {source.headers.map((header, i) => <option key={i} value={i}>{header}</option>)}
           </select>
@@ -312,46 +372,25 @@ export default function SimrsImport({ client, workspace }: {
       {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
       {preview && <section className="rt-card space-y-3">
         <h2 className="font-semibold">3. Periksa dan simpan</h2>
-        <dl className="simrs-summary">
-          {([
-            ['Siap disimpan', preview.rows.length, 'success'], ['Dikecualikan karena penjamin', preview.excluded, 'neutral'],
-            ['Perlu cek penjamin ibu', preview.motherReview, 'neutral'],
-            ['Tidak valid', preview.errors, preview.errors ? 'danger' : 'neutral'], ['Duplikat file', preview.fileDuplicates, 'neutral'],
-            ['Sudah ada', preview.serverDuplicates, 'neutral'],
-            ...(mapping && mapping.payer_group >= 0 ? [['Baris baru dengan Group', preview.grouped, 'neutral'], ['Data lama dilengkapi Group', preview.fillable, preview.fillable ? 'success' : 'neutral']] as const : []),
-          ] as const).map(([label, count, tone]) => <div className="rt-notice" data-tone={tone} key={label}>
-            <dt>{label}</dt><dd>{numberFormat.format(count)}</dd>
-          </div>)}
-        </dl>
+        <p className="text-muted">Klik angka untuk melihat barisnya.</p>
+        <div ref={summary} className="simrs-summary scroll-my-20" role="group" aria-label="Ringkasan impor">
+          {groups.filter(([key]) => (key !== 'grouped' && key !== 'filled') || (mapping && mapping.payer_group >= 0)).map(([key, label, tone]) => {
+            const count = preview.lists[key].length;
+            return <button className="rt-notice" data-tone={count || key === 'ready' ? tone : 'neutral'} type="button" key={key}
+              disabled={!count} aria-pressed={open?.group === key}
+              onClick={() => { show(key); requestAnimationFrame(reveal); }}>
+              <span>{label}</span><strong>{numberFormat.format(count)}</strong>
+            </button>;
+          })}
+        </div>
         {saved && <p>
           {numberFormat.format(saved.inserted)} tersimpan · {numberFormat.format(saved.filled)} data lama dilengkapi Group · {numberFormat.format(saved.duplicates)} duplikat saat simpan · {numberFormat.format(saved.excluded)} dikecualikan saat simpan · {numberFormat.format(saved.attempted - saved.confirmed)} belum terkonfirmasi
         </p>}
-        {preview.notes.length > 0 && <details className="rounded border p-3 border-line">
-          <summary className="cursor-pointer">Rincian {numberFormat.format(preview.notes.length)} baris dilewati</summary>
-          <ol className="mt-2 space-y-1">
-            {preview.notes.slice(issuePage * 25, (issuePage + 1) * 25).map(({ row, reason }) =>
-              <li key={row}>Baris data {numberFormat.format(row)} · {reason}</li>)}
-          </ol>
-          {preview.notes.length > 25 && <nav aria-label="Halaman rincian impor" className="mt-2 flex flex-wrap items-center gap-2">
-            <Button variant="secondary" type="button" disabled={issuePage === 0} onClick={() => setIssuePage((page) => page - 1)}>Sebelumnya</Button>
-            <span>{issuePage + 1} / {Math.ceil(preview.notes.length / 25)}</span>
-            <Button variant="secondary" type="button" disabled={(issuePage + 1) * 25 >= preview.notes.length} onClick={() => setIssuePage((page) => page + 1)}>Berikutnya</Button>
-          </nav>}
-        </details>}
-        {!saved && preview.rows.length > 0 && <div className="rt-table-wrap rt-cards" role="region" aria-label="Pratinjau impor" tabIndex={0}>
-          <table className="rt-table">
-            <thead><tr>{['Pasien', 'Registrasi', 'Tanggal keluar', 'Unit', 'Penjamin', 'Group', 'Dokter', 'Pendapatan'].map(label =>
-              <th key={label} scope="col" className={label === 'Pendapatan' ? 'rt-num' : undefined}>{label}</th>)}</tr></thead>
-            <tbody>{preview.rows.slice(0, 5).map(row => <tr key={row.registration}>
-              <th scope="row"><RowName>{row.patient_name}</RowName></th><td data-label="Registrasi">{row.registration}</td><td data-label="Tanggal keluar">{row.discharged_on}</td>
-              <td data-label="Unit">{row.unit}</td><td data-label="Penjamin">{row.payer_name}</td><td data-label="Group">{row.payer_group ?? '—'}</td><td data-label="Dokter">{row.doctor_name ?? '—'}</td>
-              <td className="rt-num" data-label="Pendapatan">{row.revenue === null ? '—' : 'Rp ' + numberFormat.format(Number(row.revenue))}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>}
-        {!saved && <Button variant="primary" type="button" disabled={busy || !(preview.rows.length || preview.fillable)} onClick={save}>
-          {preview.rows.length || !preview.fillable ? `Simpan ${numberFormat.format(preview.rows.length)} kunjungan valid` : `Lengkapi Group ${numberFormat.format(preview.fillable)} kunjungan lama`}
+        {!saved && <Button variant="primary" type="button" disabled={busy || !(preview.rows.length || preview.fills.length)} onClick={save}>
+          {preview.rows.length || !preview.fills.length ? `Simpan ${numberFormat.format(preview.rows.length)} kunjungan valid` : `Lengkapi Group ${numberFormat.format(preview.fills.length)} kunjungan lama`}
         </Button>}
+        {open && source && mapping && <ImportRows ref={panel} source={source} mapping={mapping} group={open.group}
+          items={preview.lists[open.group]} page={open.page} onPage={(page) => setOpen({ ...open, page })} />}
       </section>}
     </div>
   </section>;
