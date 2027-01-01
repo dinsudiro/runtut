@@ -17,6 +17,7 @@ const fields = [
   ['discharged_on', 'Tanggal keluar', 'Tanggal Keluar', true],
   ['unit', 'Unit', 'UNIT', true],
   ['payer_name', 'Penjamin', 'Penjamin', true],
+  ['payer_group', 'Group / mitra asal (opsional)', 'Group', false],
   ['doctor_name', 'Nama dokter', 'Nama Dokter', false],
   ['insurance', 'Total asuransi', 'Total Asuransi', false],
   ['billing', 'Total billing', 'Total Billing', false],
@@ -28,12 +29,13 @@ type Source = { headers: string[]; rows: string[][] };
 type Visit = {
   registration: string; mrn: string | null; patient_name: string;
   admitted_on: string; discharged_on: string; unit: string;
-  payer_name: string; doctor_name: string | null; revenue: string | null;
+  payer_name: string; payer_group: string | null; doctor_name: string | null; revenue: string | null;
 };
 type Issue = { row: number; reason: string };
+type GroupFill = { registration: string; payer_group: string };
 type ImportRow = Visit & { sourceRow: number };
-type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; motherReview: number; notes: Issue[] };
-type SavedResult = { inserted: number; duplicates: number; excluded: number; confirmed: number; attempted: number };
+type Preview = { rows: ImportRow[]; errors: number; fileDuplicates: number; serverDuplicates: number; excluded: number; motherReview: number; grouped: number; fills: GroupFill[]; fillable: number; notes: Issue[] };
+type SavedResult = { inserted: number; filled: number; duplicates: number; excluded: number; confirmed: number; attempted: number };
 const numberFormat = new Intl.NumberFormat('id-ID');
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -85,12 +87,15 @@ function amount(value: string) {
   return Number(value) === 0 ? null : value;
 }
 
+// Group boleh kosong. Isi seperti "-" atau "none" juga dianggap kosong, dan tidak pernah menggagalkan baris.
+const groupName = (value: string) => /[\p{L}\p{N}]/u.test(value) && !['none', 'null', 'na'].includes(normalize(value)) ? value.trim().replace(/\s+/g, ' ').slice(0, 200) : null;
+
 const payerKey = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 const registrationKey = (value: string) => value.trim().toLowerCase();
 const newbornName = /^by\.?\s+ny(?:[.\s]|$)/i;
 
 function validate(source: Source, mapping: Mapping, workspace: string): Preview {
-  const preview: Preview = { rows: [], errors: 0, fileDuplicates: 0, serverDuplicates: 0, excluded: 0, motherReview: 0, notes: [] };
+  const preview: Preview = { rows: [], errors: 0, fileDuplicates: 0, serverDuplicates: 0, excluded: 0, motherReview: 0, grouped: 0, fills: [], fillable: 0, notes: [] };
   const seen = new Set<string>();
   const visitsByRegistration = new Map<string, string[][]>();
   if (workspace === ummiWorkspaceId && mapping.mother_registration >= 0) {
@@ -157,7 +162,7 @@ function validate(source: Source, mapping: Mapping, workspace: string): Preview 
       }
       seen.add(key);
       preview.rows.push({ sourceRow: i + 1, registration, patient_name, admitted_on, discharged_on,
-        mrn: get('mrn') || null, unit, payer_name, doctor_name: doctor_name || null,
+        mrn: get('mrn') || null, unit, payer_name, payer_group: groupName(get('payer_group')), doctor_name: doctor_name || null,
         revenue: insurance ?? billing });
     } catch (error) {
       preview.errors += 1;
@@ -195,6 +200,17 @@ export default function SimrsImport({ client, workspace }: {
     } finally { setBusy(false); }
   }
 
+  // Kunjungan yang sudah tersimpan hanya dilengkapi Group-nya bila masih kosong.
+  async function fillGroups(items: GroupFill[], save: boolean, signal: AbortSignal) {
+    let total = 0;
+    for (let i = 0; i < items.length; i += 2000) {
+      const response = await client.rpc('runtut_partners', { w: workspace, action: 'fill', payload: { save, items: items.slice(i, i + 2000) } }).abortSignal(signal);
+      if (response.error) throw Error('fill groups');
+      total += Number(response.data);
+    }
+    return total;
+  }
+
   async function check() {
     if (!source || !mapping || controller.current) return;
     const abort = new AbortController();
@@ -215,13 +231,18 @@ export default function SimrsImport({ client, workspace }: {
         }));
         setStatus(`Duplikat diperiksa ${numberFormat.format(Math.min(i + 8000, keys.length))} / ${numberFormat.format(keys.length)}.`);
       }
-      result.rows = result.rows.filter(({ registration, sourceRow }) => {
+      const fills: GroupFill[] = [];
+      result.rows = result.rows.filter(({ registration, sourceRow, payer_group }) => {
         if (!duplicates.has(registration.toLowerCase())) return true;
+        if (payer_group) fills.push({ registration, payer_group });
         result.notes.push({ row: sourceRow, reason: 'Registrasi sudah ada di workspace' });
         return false;
       });
       result.notes.sort((a, b) => a.row - b.row);
       result.serverDuplicates = duplicates.size;
+      result.grouped = result.rows.filter(row => row.payer_group).length;
+      result.fills = fills;
+      if (fills.length) result.fillable = await fillGroups(fills, false, abort.signal);
       setPreview(result); setStatus('Pratinjau siap.');
     } catch {
       abort.abort(); setStatus(''); setError('Cek duplikat gagal. Coba periksa lagi.');
@@ -229,11 +250,11 @@ export default function SimrsImport({ client, workspace }: {
   }
 
   async function save() {
-    if (!preview?.rows.length || controller.current) return;
+    if (!preview || !(preview.rows.length || preview.fillable) || controller.current) return;
     const abort = new AbortController();
     controller.current = abort;
     setBusy(true); setError('');
-    let inserted = 0, duplicates = 0, excluded = 0, checked = 0;
+    let inserted = 0, duplicates = 0, excluded = 0, checked = 0, filled = 0;
     try {
       for (let i = 0; i < preview.rows.length; i += 1000) {
         setStatus(`Menyimpan ${numberFormat.format(checked)} / ${numberFormat.format(preview.rows.length)}…`);
@@ -244,12 +265,16 @@ export default function SimrsImport({ client, workspace }: {
         if (response.error || !response.data) throw Error('save failed');
         inserted += response.data.inserted; duplicates += response.data.duplicates; excluded += response.data.excluded ?? 0; checked += chunk.length;
       }
-      setStatus(`${numberFormat.format(inserted)} kunjungan disimpan. ${numberFormat.format(duplicates)} duplikat baru dilewati.`);
+      if (preview.fillable) {
+        setStatus('Melengkapi Group pada kunjungan lama…');
+        filled = await fillGroups(preview.fills, true, abort.signal);
+      }
+      setStatus(`${numberFormat.format(inserted)} kunjungan disimpan. ${numberFormat.format(duplicates)} duplikat baru dilewati.${filled ? ` ${numberFormat.format(filled)} kunjungan lama dilengkapi Group-nya.` : ''}`);
     } catch {
       setStatus('');
       setError('Impor terhenti. Periksa lagi sebelum melanjutkan. Baris yang sudah tersimpan akan dilewati.');
     } finally {
-      setSaved({ inserted, duplicates, excluded, confirmed: checked, attempted: preview.rows.length });
+      setSaved({ inserted, filled, duplicates, excluded, confirmed: checked, attempted: preview.rows.length });
       controller.current = null; setBusy(false);
     }
   }
@@ -277,6 +302,7 @@ export default function SimrsImport({ client, workspace }: {
           </select>
         </label>)}
         </div>
+        <p className="text-muted">Group berisi perusahaan atau mitra asal pasien. Kolom ini opsional, dan baris yang kosong tetap diimpor.</p>
         {workspace === ummiWorkspaceId && <p className="text-muted">
           Untuk bayi By Ny, petakan kolom registrasi persalinan ibu bila tersedia. Baris rawat inap ibu harus ada di file yang sama.
         </p>}
@@ -292,12 +318,13 @@ export default function SimrsImport({ client, workspace }: {
             ['Perlu cek penjamin ibu', preview.motherReview, 'neutral'],
             ['Tidak valid', preview.errors, preview.errors ? 'danger' : 'neutral'], ['Duplikat file', preview.fileDuplicates, 'neutral'],
             ['Sudah ada', preview.serverDuplicates, 'neutral'],
+            ...(mapping && mapping.payer_group >= 0 ? [['Baris baru dengan Group', preview.grouped, 'neutral'], ['Data lama dilengkapi Group', preview.fillable, preview.fillable ? 'success' : 'neutral']] as const : []),
           ] as const).map(([label, count, tone]) => <div className="rt-notice" data-tone={tone} key={label}>
             <dt>{label}</dt><dd>{numberFormat.format(count)}</dd>
           </div>)}
         </dl>
         {saved && <p>
-          {numberFormat.format(saved.inserted)} tersimpan · {numberFormat.format(saved.duplicates)} duplikat saat simpan · {numberFormat.format(saved.excluded)} dikecualikan saat simpan · {numberFormat.format(saved.attempted - saved.confirmed)} belum terkonfirmasi
+          {numberFormat.format(saved.inserted)} tersimpan · {numberFormat.format(saved.filled)} data lama dilengkapi Group · {numberFormat.format(saved.duplicates)} duplikat saat simpan · {numberFormat.format(saved.excluded)} dikecualikan saat simpan · {numberFormat.format(saved.attempted - saved.confirmed)} belum terkonfirmasi
         </p>}
         {preview.notes.length > 0 && <details className="rounded border p-3 border-line">
           <summary className="cursor-pointer">Rincian {numberFormat.format(preview.notes.length)} baris dilewati</summary>
@@ -313,17 +340,17 @@ export default function SimrsImport({ client, workspace }: {
         </details>}
         {!saved && preview.rows.length > 0 && <div className="rt-table-wrap rt-cards" role="region" aria-label="Pratinjau impor" tabIndex={0}>
           <table className="rt-table">
-            <thead><tr>{['Pasien', 'Registrasi', 'Tanggal keluar', 'Unit', 'Penjamin', 'Dokter', 'Pendapatan'].map(label =>
+            <thead><tr>{['Pasien', 'Registrasi', 'Tanggal keluar', 'Unit', 'Penjamin', 'Group', 'Dokter', 'Pendapatan'].map(label =>
               <th key={label} scope="col" className={label === 'Pendapatan' ? 'rt-num' : undefined}>{label}</th>)}</tr></thead>
             <tbody>{preview.rows.slice(0, 5).map(row => <tr key={row.registration}>
               <th scope="row"><RowName>{row.patient_name}</RowName></th><td data-label="Registrasi">{row.registration}</td><td data-label="Tanggal keluar">{row.discharged_on}</td>
-              <td data-label="Unit">{row.unit}</td><td data-label="Penjamin">{row.payer_name}</td><td data-label="Dokter">{row.doctor_name ?? '—'}</td>
+              <td data-label="Unit">{row.unit}</td><td data-label="Penjamin">{row.payer_name}</td><td data-label="Group">{row.payer_group ?? '—'}</td><td data-label="Dokter">{row.doctor_name ?? '—'}</td>
               <td className="rt-num" data-label="Pendapatan">{row.revenue === null ? '—' : 'Rp ' + numberFormat.format(Number(row.revenue))}</td>
             </tr>)}</tbody>
           </table>
         </div>}
-        {!saved && <Button variant="primary" type="button" disabled={busy || !preview.rows.length} onClick={save}>
-          Simpan {numberFormat.format(preview.rows.length)} kunjungan valid
+        {!saved && <Button variant="primary" type="button" disabled={busy || !(preview.rows.length || preview.fillable)} onClick={save}>
+          {preview.rows.length || !preview.fillable ? `Simpan ${numberFormat.format(preview.rows.length)} kunjungan valid` : `Lengkapi Group ${numberFormat.format(preview.fillable)} kunjungan lama`}
         </Button>}
       </section>}
     </div>

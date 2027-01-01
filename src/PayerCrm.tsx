@@ -23,7 +23,7 @@ const displayDate = (value: string) => date.format(new Date(value));
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
 const pageSize = 40;
-export const payerProfileTabs = ['Profil Mitra', 'Jejak Relasi', 'Agenda Follow-up', 'Kontrak'] as const;
+export const payerProfileTabs = ['Profil Penjamin', 'Jejak Relasi', 'Agenda Follow-up', 'Kontrak'] as const;
 
 export type PayerProfileTab = typeof payerProfileTabs[number];
 export default function PayerCrm({ client, workspace, selected, onSelect, tab, onTabChange }: Scope & {
@@ -156,7 +156,7 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
     </nav>
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
-    {tab === 'Profil Mitra' && <form className="space-y-3" onSubmit={(event) => submit(event, 'profile')}>
+    {tab === 'Profil Penjamin' && <form className="space-y-3" onSubmit={(event) => submit(event, 'profile')}>
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div><dt className="text-muted">Nama SIMRS</dt><dd className="break-words">{profile.payer_name}</dd></div>
         <div><dt className="text-muted">Tipe Penjamin</dt><dd>{profile.payer_type}</dd></div>
