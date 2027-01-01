@@ -1,0 +1,2 @@
+revoke insert,update on public.hospitalops_procedure_references from authenticated;
+grant insert(workspace_id,procedure_name,care_category), update(care_category) on public.hospitalops_procedure_references to authenticated;
