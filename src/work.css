@@ -1,0 +1,55 @@
+.work-actions { justify-content:space-between; }
+.work-form { display:grid; gap:12px; }
+.work-form h2, .work-detail-head h2 { font-size:16px; line-height:24px; font-weight:600; overflow-wrap:anywhere; }
+.work-detail-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.work-detail-head > :first-child { min-width:0; }
+.work-detail-head > :last-child { flex:none; }
+.work-link { color:var(--link); font-weight:600; text-align:start; text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
+.work-check { display:flex; align-items:center; gap:8px; min-height:40px; font-size:13px; font-weight:550; }
+.work-nowrap { white-space:nowrap; }
+.work-status { min-width:136px; }
+.rt-table small.work-late { color:var(--danger); font-weight:550; }
+.work-switch { display:inline-flex; padding:3px; border-radius:10px; background:var(--subtle); box-shadow:inset 0 0 0 1px var(--line); }
+.work-switch button { min-height:34px; padding:6px 14px; border-radius:8px; color:var(--muted); font-size:13px; font-weight:550; }
+.work-switch button[aria-pressed=true] { background:var(--surface); color:var(--link); box-shadow:0 0 0 1px var(--line); }
+.work-calendar { display:grid; gap:16px; }
+.work-calendar-head { display:flex; align-items:center; gap:8px; }
+.work-calendar-head h2 { min-width:0; font-size:16px; font-weight:600; }
+.work-calendar-head > :last-child { margin-inline-start:auto; }
+.work-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px; border:1px solid var(--line); border-radius:8px; background:var(--line); overflow:hidden; }
+.work-calendar-weekday { padding:8px 4px; background:var(--subtle); color:var(--muted); font-size:12px; line-height:16px; text-align:center; font-weight:550; }
+.work-calendar-day { display:flex; flex-wrap:wrap; align-content:flex-start; justify-content:center; gap:3px; min-width:0; min-height:52px; padding:4px; background:var(--surface); text-align:start; }
+.work-calendar-day:hover { background:var(--subtle); }
+.work-calendar-day[data-outside] { background:var(--canvas); }
+.work-calendar-day[data-outside] .work-calendar-number { color:var(--muted); }
+.work-calendar-day[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--link); }
+.work-calendar-day:focus-visible { outline-offset:-4px; }
+.work-calendar-number { display:grid; place-items:center; flex:none; min-width:24px; height:24px; margin-inline:calc(50% - 12px); border-radius:999px; font-size:13px; font-variant-numeric:tabular-nums; }
+.work-calendar-day[aria-current] .work-calendar-number { background:var(--primary); color:var(--on-primary); font-weight:600; }
+.work-calendar-chip { width:6px; height:6px; border-radius:999px; background:var(--muted); font-size:0; overflow:hidden; }
+.work-calendar-chip[data-tone=info] { background:var(--link); }
+.work-calendar-chip[data-tone=success] { background:var(--success); }
+.work-calendar-chip[data-tone=warning] { background:var(--warning); }
+.work-calendar-chip[data-tone=danger] { background:var(--danger); }
+.work-calendar-more { display:none; }
+.work-calendar-list { display:grid; gap:8px; }
+.work-calendar-list h3 { font-weight:600; }
+.work-calendar-list ul { display:grid; gap:8px; }
+.work-calendar-list li { display:grid; justify-items:start; gap:2px; }
+@media (min-width:640px) {
+  .work-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .work-form h2, .work-wide { grid-column:1/-1; }
+}
+@media (min-width:880px) {
+  .work-calendar-day { flex-flow:column nowrap; justify-content:flex-start; min-height:104px; padding:6px; }
+  .work-calendar-number { align-self:flex-start; width:24px; margin-inline:0; }
+  .work-calendar-chip, .work-calendar-chip[data-tone] { width:100%; height:auto; padding:2px 6px; border-radius:4px; font-size:12px; line-height:16px; white-space:nowrap; text-overflow:ellipsis; background:var(--subtle); color:var(--ink); }
+  .work-calendar-chip[data-tone=info] { background:var(--primary-soft); color:var(--link); }
+  .work-calendar-chip[data-tone=success] { background:var(--success-soft); color:var(--success); }
+  .work-calendar-chip[data-tone=warning] { background:var(--warning-soft); color:var(--warning); }
+  .work-calendar-chip[data-tone=danger] { background:var(--danger-soft); color:var(--danger); }
+  .work-calendar-more { display:block; padding-inline:6px; color:var(--muted); font-size:12px; line-height:16px; }
+}
+@media (pointer:coarse) { .work-switch button { min-height:40px; } .work-link { min-height:32px; } }
+/* Enam menu tetap muat di HP kecil. */
+@media (max-width:399px) { .runtut-shell .runtut-bottom-nav button { font-size:11px; letter-spacing:-.01em; } }
