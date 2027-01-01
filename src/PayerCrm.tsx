@@ -10,7 +10,8 @@ type PortfolioRow = Payer & { follow_up: string | null; due_on: string | null; e
 type Activity = { id: string; kind: string; summary: string; occurred_on: string; actor_name: string | null };
 type FollowUp = { id: string; follow_up: string; due_on: string; completed_at: string | null };
 type Contract = { id: string; kind: string; number: string; starts_on: string; ends_on: string; notes: string | null; status: string };
-type Profile = Payer & { contact: string | null; channel: string | null; activity: Activity[]; followups: FollowUp[]; contracts: Contract[] };
+export type CrmData = { activity: Activity[]; followups: FollowUp[]; contracts: Contract[] };
+type Profile = Payer & CrmData & { contact: string | null; channel: string | null };
 type Scope = { client: SupabaseClient; workspace: string };
 const crmStatusTone: Record<string, BadgeTone> = {
   Aktif: 'success', Selesai: 'success', Terjadwal: 'info',
@@ -26,9 +27,10 @@ const pageSize = 40;
 export const payerProfileTabs = ['Profil Penjamin', 'Jejak Relasi', 'Agenda Follow-up', 'Kontrak'] as const;
 
 export type PayerProfileTab = typeof payerProfileTabs[number];
-export default function PayerCrm({ client, workspace, selected, onSelect, tab, onTabChange }: Scope & {
+export type RecordTab = Exclude<PayerProfileTab, 'Profil Penjamin'>;
+export default function PayerCrm({ client, workspace, selected, onSelect, tab, onTabChange, onOpenPartner }: Scope & {
   selected: string | null; onSelect: (payer: string | null) => void;
-  tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void;
+  tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void; onOpenPartner: (partner: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -84,15 +86,14 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
     </section>
     {selected && <div className="runtut-detail-panel">
       <Button type="button" variant="ghost" className="crm-back mb-3" onClick={() => onSelect(null)}>Kembali ke portofolio</Button>
-      <PayerProfile key={selected} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} />
+      <PayerProfile key={selected} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} onOpenPartner={onOpenPartner} />
     </div>}
   </div>;
 }
 
-function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
-  payer: string; tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void;
+function PayerProfile({ client, workspace, payer, tab, onTabChange, onOpenPartner }: Scope & {
+  payer: string; tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void; onOpenPartner: (partner: string) => void;
 }) {
-  const [editor, setEditor] = useState<'activity' | 'contract' | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
@@ -111,30 +112,23 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
     return () => abort.abort();
   }, [client, workspace, payer, refresh]);
 
-  async function save(action: string, input: Record<string, FormDataEntryValue>, form?: HTMLFormElement) {
-    if (busy) return;
+  async function save(action: string, input: Record<string, FormDataEntryValue>) {
+    if (busy) return false;
     setBusy(true); setError(''); setMessage('');
     try {
       const response = await client.rpc('hospitalops_payer_crm', { w: workspace, action, payer, input });
       if (response.error) throw response.error;
-      if (action !== 'profile') form?.reset();
-      if (action === 'activity' || action === 'contract') setEditor(null);
       setMessage(action === 'complete' ? 'Follow-up selesai.' : 'Perubahan disimpan.');
       setRefresh((value) => value + 1);
-    } catch { setError('Perubahan gagal disimpan. Periksa isian dan akses, lalu coba lagi.'); }
+      return true;
+    } catch { setError('Perubahan gagal disimpan. Periksa isian dan akses, lalu coba lagi.'); return false; }
     finally { setBusy(false); }
   }
   function submit(event: FormEvent<HTMLFormElement>, action: string) {
     event.preventDefault();
     const form = event.currentTarget;
     const input = Object.fromEntries(new FormData(form));
-    if (action === 'activity' && Boolean(String(input.follow_up ?? '').trim()) !== Boolean(input.due_on)) {
-      setMessage(''); setError('Isi tindak lanjut dan tanggal jatuh tempo bersamaan.'); return;
-    }
-    if (action === 'contract' && String(input.ends_on) < String(input.starts_on)) {
-      setMessage(''); setError('Tanggal berakhir harus sama dengan atau setelah tanggal mulai.'); return;
-    }
-    void save(action, input, form);
+    void save(action, input);
   }
 
   if (!profile) return error
@@ -152,7 +146,7 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
     </header>
     <nav className="runtut-tabs" aria-label="Profil penjamin">
       {payerProfileTabs.map(value => <button type="button" key={value} aria-current={tab === value ? 'page' : undefined}
-        onClick={() => { setEditor(null); onTabChange(value); }}>{value}</button>)}
+        onClick={() => onTabChange(value)}>{value}</button>)}
     </nav>
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
@@ -166,6 +160,29 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
       <label className="rt-label">Telepon atau email<input className={field} name="channel" defaultValue={profile.channel ?? ''} maxLength={160} /></label>
       <Button variant="primary" type="submit" loading={busy} disabled={busy}>Simpan kontak</Button>
     </form>}
+    {tab === 'Profil Penjamin' && <RelatedPartners client={client} workspace={workspace} payer={payer} onOpen={onOpenPartner} />}
+    {tab !== 'Profil Penjamin' && <CrmRecords tab={tab} records={profile} busy={busy} onTabChange={onTabChange} onError={text => { setMessage(''); setError(text); }} onSave={save} />}
+  </section>;
+}
+
+// Jejak relasi, agenda, dan kontrak. Dipakai bersama oleh penjamin dan mitra.
+export function CrmRecords({ tab, records, busy, onTabChange, onError, onSave }: {
+  tab: RecordTab; records: CrmData; busy: boolean; onTabChange: (tab: RecordTab) => void; onError: (text: string) => void;
+  onSave: (action: string, input: Record<string, FormDataEntryValue>) => Promise<boolean>;
+}) {
+  const [editor, setEditor] = useState<'activity' | 'contract' | null>(null);
+  function submit(event: FormEvent<HTMLFormElement>, action: string) {
+    event.preventDefault();
+    const input = Object.fromEntries(new FormData(event.currentTarget));
+    if (action === 'activity' && Boolean(String(input.follow_up ?? '').trim()) !== Boolean(input.due_on)) {
+      onError('Isi tindak lanjut dan tanggal jatuh tempo bersamaan.'); return;
+    }
+    if (action === 'contract' && String(input.ends_on) < String(input.starts_on)) {
+      onError('Tanggal berakhir harus sama dengan atau setelah tanggal mulai.'); return;
+    }
+    void onSave(action, input).then(done => { if (done) setEditor(null); });
+  }
+  return <>
     {tab === 'Jejak Relasi' && <div className="space-y-4">
       {editor !== 'activity' && <Button type="button" onClick={() => setEditor('activity')}>Catat interaksi</Button>}
       {editor === 'activity' && <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'activity')}>
@@ -179,8 +196,8 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
         <Button variant="primary" type="submit" loading={busy} disabled={busy}>Catat interaksi</Button>
       <Button variant="ghost" type="button" disabled={busy} onClick={() => setEditor(null)}>Batal</Button>
       </form>}
-      {profile.activity.length === 0 && <p className="text-sm">Belum ada interaksi.</p>}
-      <ol className="crm-timeline space-y-2">{profile.activity.map((item) => <li key={item.id} className="rounded-lg border p-3 text-sm border-line">
+      {records.activity.length === 0 && <p className="text-sm">Belum ada interaksi.</p>}
+      <ol className="crm-timeline space-y-2">{records.activity.map((item) => <li key={item.id} className="rounded-lg border p-3 text-sm border-line">
         <p className="font-semibold">{item.kind} · {displayDate(item.occurred_on)}</p>
         {item.actor_name && <p className="text-muted">{item.actor_name}</p>}
         <p className="whitespace-pre-wrap break-words">{item.summary}</p>
@@ -188,14 +205,14 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
     </div>}
     {tab === 'Agenda Follow-up' && <div className="space-y-3">
       <Button variant="secondary" type="button" onClick={() => { setEditor('activity'); onTabChange('Jejak Relasi'); }}>Catat interaksi dan follow-up</Button>
-      {profile.followups.length === 0 && <p className="text-sm">Belum ada tindak lanjut.</p>}
-      <ul className="space-y-2">{profile.followups.map((item) => <li key={item.id} className="space-y-2 rounded-lg border p-3 text-sm border-line">
+      {records.followups.length === 0 && <p className="text-sm">Belum ada tindak lanjut.</p>}
+      <ul className="space-y-2">{records.followups.map((item) => <li key={item.id} className="space-y-2 rounded-lg border p-3 text-sm border-line">
         <p className="break-words font-semibold">{item.follow_up}</p>
         <p>{displayDate(item.due_on)}</p>
         <Badge size="md" dot tone={item.completed_at ? 'success' : item.due_on < today() ? 'danger' : 'info'}>
           {item.completed_at ? 'Selesai' : item.due_on < today() ? 'Lewat jatuh tempo' : 'Terjadwal'}
         </Badge>
-        {!item.completed_at && <Button variant="secondary" type="button" disabled={busy} onClick={() => void save('complete', { id: item.id })}>Tandai selesai</Button>}
+        {!item.completed_at && <Button variant="secondary" type="button" disabled={busy} onClick={() => void onSave('complete', { id: item.id })}>Tandai selesai</Button>}
       </li>)}</ul>
     </div>}
     {tab === 'Kontrak' && <div className="space-y-4">
@@ -211,13 +228,39 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange }: Scope & {
         <Button variant="primary" type="submit" loading={busy} disabled={busy}>Catat dokumen</Button>
       <Button variant="ghost" type="button" disabled={busy} onClick={() => setEditor(null)}>Batal</Button>
       </form>}
-      {profile.contracts.length === 0 && <p className="text-sm">Belum ada riwayat kontrak.</p>}
-      <ul className="space-y-2">{profile.contracts.map((item) => <li key={item.id} className="space-y-1 rounded-lg border p-3 text-sm border-line">
+      {records.contracts.length === 0 && <p className="text-sm">Belum ada riwayat kontrak.</p>}
+      <ul className="space-y-2">{records.contracts.map((item) => <li key={item.id} className="space-y-1 rounded-lg border p-3 text-sm border-line">
         <p className="break-words font-semibold">{item.kind} · {item.number}</p>
         <p>{displayDate(item.starts_on)} – {displayDate(item.ends_on)}</p>
         <Badge size="md" dot tone={crmStatusTone[item.status] ?? 'neutral'}>{item.status}</Badge>
         {item.notes && <p className="whitespace-pre-wrap break-words">{item.notes}</p>}
       </li>)}</ul>
     </div>}
-  </section>;
+  </>;
+}
+
+type Related = { id: string; name: string; visits: number; ends_on: string | null; can_open: boolean };
+function RelatedPartners({ client, workspace, payer, onOpen }: Scope & { payer: string; onOpen: (partner: string) => void }) {
+  const [rows, setRows] = useState<Related[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    setFailed(false);
+    void (async () => {
+      try {
+        const result = await client.rpc('runtut_partner_crm', { w: workspace, action: 'by_payer', payload: { payer } }).returns<Related[]>().abortSignal(abort.signal);
+        if (abort.signal.aborted) return;
+        if (result.error) setFailed(true); else setRows((result.data ?? []) as Related[]);
+      } catch { if (!abort.signal.aborted) setFailed(true); }
+    })();
+    return () => abort.abort();
+  }, [client, workspace, payer]);
+  return <div className="space-y-2"><h4 className="font-semibold">Mitra yang dibayar penjamin ini</h4>
+    {failed ? <p role="alert" className="text-sm text-danger">Daftar mitra gagal dimuat.</p> : !rows ? <p className="text-sm text-muted">Memuat…</p>
+      : rows.length === 0 ? <p className="text-sm">Belum ada mitra yang terkait.</p>
+      : <ul className="divide-y divide-line rounded-lg border border-line">{rows.map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+        <span className="min-w-0"><span className="block break-words font-semibold">{row.name}</span>
+          <span className="text-muted">{row.visits} kunjungan{row.ends_on ? ` · Kontrak hingga ${displayDate(row.ends_on)}` : ''}</span></span>
+        {row.can_open && <Button type="button" variant="secondary" aria-label={`Buka mitra ${row.name}`} onClick={() => onOpen(row.id)}>Buka</Button>}</li>)}</ul>}
+  </div>;
 }

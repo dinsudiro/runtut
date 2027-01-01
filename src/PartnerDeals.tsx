@@ -14,7 +14,7 @@ type Log = { id: number; from: string | null; to: string; note: string | null; a
 type Deal = Closing & {
   id: string; name: string; partner_type: string | null; contact: string | null; channel: string | null; stage: string; value: number | null;
   next_step: string | null; next_on: string | null; note: string | null; lost_reason: string | null; revision: number; pic: string; pic_name: string;
-  closed_at: string | null; synced: boolean; crm_open: boolean; log: Log[];
+  closed_at: string | null; partner_id: string | null; synced: boolean; crm_open: boolean; log: Log[];
 };
 type Data = { manager: boolean; registrar: boolean; people: Person[]; types: string[]; items: Deal[] };
 const openStages = ['Prospek', 'Kualifikasi', 'Proposal', 'Negosiasi'];
@@ -26,7 +26,7 @@ const moment = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle
 const waitingSync = (deal: Deal) => deal.stage === 'Menang' && !deal.synced;
 const isOpen = (deal: Deal) => openStages.includes(deal.stage);
 
-export default function PartnerDeals({ client, workspace, onOpenCrm }: { client: SupabaseClient; workspace: string; onOpenCrm?: (payer: string) => void }) {
+export default function PartnerDeals({ client, workspace, onOpenCrm }: { client: SupabaseClient; workspace: string; onOpenCrm?: (partner: string) => void }) {
   const { data, loadError, reload, busy, error, message, run, clear } = useWork<Data>(client, 'runtut_partner_deals', workspace);
   const editor = useReferenceEditor();
   const [view, setView] = useState<'table' | 'calendar'>('table');
@@ -87,11 +87,11 @@ export default function PartnerDeals({ client, workspace, onOpenCrm }: { client:
       <div className="work-detail-head"><div><h2>{selected.name}</h2>{selected.partner_type && <p className="text-sm text-muted">{selected.partner_type}</p>}</div>
         <Badge size="md" dot tone={tones[selected.stage]}>{selected.stage}</Badge></div>
       {error && mode !== 'win' && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
-      {waitingSync(selected) && mode !== 'win' && <p className="rt-notice">{registrar ? 'Periksa data closing ini sebelum masuk CRM Penjamin.' : 'Menunggu konfirmasi manager sebelum masuk CRM Penjamin.'}</p>}
+      {waitingSync(selected) && mode !== 'win' && <p className="rt-notice">{registrar ? 'Periksa data closing ini sebelum masuk CRM.' : 'Menunggu konfirmasi manager sebelum masuk CRM.'}</p>}
       {selected.lost_reason && <p className="rt-notice" data-tone="danger">Alasan kalah: {selected.lost_reason}</p>}
       <dl className="rt-dl">{([['Perkiraan nilai', money(selected.value)], ['PIC', selected.pic_name], ['Kontak', [selected.contact, selected.channel].filter(Boolean).join(' · ') || '—'],
         ...(isOpen(selected) ? [['Langkah berikutnya', selected.next_step ?? '—'], ['Tanggal', showDate(selected.next_on)]] : []),
-        ...(selected.payer_name ? [['Penjamin', selected.payer_name + (selected.payer_key ? '' : ' (baru)')], ['Dokumen', `${selected.contract_kind} · ${selected.contract_number}`],
+        ...(selected.partner_name ? [['Mitra di CRM', selected.partner_name], ['Penjamin pembayaran', selected.payers.join(', ')], ['Dokumen', `${selected.contract_kind} · ${selected.contract_number}`],
           ['Masa berlaku', `${showDate(selected.contract_starts_on)} – ${showDate(selected.contract_ends_on)}`]] : []),
       ] as string[][]).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       {selected.note && <p className="whitespace-pre-wrap break-words">{selected.note}</p>}
@@ -109,9 +109,9 @@ export default function PartnerDeals({ client, workspace, onOpenCrm }: { client:
         <div className="rt-actions"><Button type="submit" loading={busy} disabled={busy}>Tandai kalah</Button>{cancel}</div>
       </form>}
       {mode === 'win' && <DealWinForm key={selected.id} client={client} workspace={workspace} name={selected.name} closing={selected.stage === 'Menang' ? selected : undefined}
-        types={data.types} registrar={registrar} busy={busy} error={error} formRef={editor.formRef} onCancel={() => { clear(); setMode('detail'); }}
+        registrar={registrar} busy={busy} error={error} formRef={editor.formRef} onCancel={() => { clear(); setMode('detail'); }}
         onSubmit={fields => void send('win', fields, result => (result as { synced?: boolean } | null)?.synced
-          ? 'Mitra menang dan sudah masuk CRM Penjamin.' : 'Mitra ditandai menang. Menunggu konfirmasi manager.')} />}
+          ? 'Mitra menang dan sudah masuk CRM.' : 'Mitra ditandai menang. Menunggu konfirmasi manager.')} />}
       {mode === 'delete' && <div className="rt-notice space-y-2" data-tone="danger"><p>Hapus mitra ini beserta riwayatnya? Data tidak bisa dikembalikan.</p>
         <div className="rt-actions"><Button type="button" loading={busy} disabled={busy} onClick={() => void send('delete', {}, 'Mitra dihapus.')}>Hapus mitra</Button>{cancel}</div></div>}
 
@@ -122,7 +122,7 @@ export default function PartnerDeals({ client, workspace, onOpenCrm }: { client:
         {selected.stage === 'Kalah' && <Button type="button" variant="secondary" disabled={busy} onClick={() => show(selected.id, 'progress')}>Buka lagi</Button>}
         {waitingSync(selected) && <Button type="button" variant={registrar ? 'primary' : 'secondary'} disabled={busy} onClick={() => show(selected.id, 'win')}>{registrar ? 'Periksa dan masukkan ke CRM' : 'Ubah data closing'}</Button>}
         {waitingSync(selected) && registrar && <Button type="button" variant="secondary" disabled={busy} onClick={() => show(selected.id, 'progress')}>Kembalikan</Button>}
-        {selected.crm_open && onOpenCrm && <Button type="button" onClick={() => onOpenCrm(selected.payer_key!)}>Buka di CRM Penjamin</Button>}
+        {selected.crm_open && onOpenCrm && <Button type="button" onClick={() => onOpenCrm(selected.partner_id!)}>Buka di CRM</Button>}
         {selected.stage !== 'Menang' && <><Button type="button" variant="ghost" disabled={busy} onClick={() => show(selected.id, 'edit')}>Ubah</Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => { clear(); setMode('delete'); }}>Hapus</Button></>}
         <Button type="button" variant="ghost" disabled={busy} onClick={() => close()}>Tutup</Button>

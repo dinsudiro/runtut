@@ -9,7 +9,7 @@ type Plan = {
   id: string; kind: 'event' | 'campaign'; name: string; status: string; starts_on: string | null; ends_on: string | null; budget: number | null;
   place: string | null; note: string | null; review_note: string | null; revision: number; creator_name: string;
 };
-type Deal = Closing & { id: string; name: string; value: number | null; synced_at: string | null; revision: number; pic_name: string };
+type Deal = Closing & { known: boolean; id: string; name: string; value: number | null; synced_at: string | null; revision: number; pic_name: string };
 type Data = { manager: boolean; registrar: boolean; plans: Plan[]; deals: Deal[] };
 type Decision = { id: string; kind: 'plan' | 'deal'; approve: boolean };
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2 });
@@ -55,7 +55,7 @@ export default function WorkApprovals({ client, workspace, view }: { client: Sup
         if (!result.error.code?.startsWith('PT')) return;
       } else {
         setMessage(decision.kind === 'plan' ? decision.approve ? 'Rencana disetujui.' : 'Rencana ditolak.'
-          : decision.approve ? 'Closing masuk CRM Penjamin.' : 'Closing dikembalikan ke tahap Negosiasi.');
+          : decision.approve ? 'Closing masuk CRM atas nama mitra.' : 'Closing dikembalikan ke tahap Negosiasi.');
         requestAnimationFrame(() => notice.current?.focus());
       }
       setDecision(null); setAttempt(value => value + 1);
@@ -65,7 +65,7 @@ export default function WorkApprovals({ client, workspace, view }: { client: Sup
   function controls(item: Plan | Deal, kind: Decision['kind']) {
     const reject = kind === 'plan' ? 'Tolak' : 'Kembalikan';
     if (decision?.id === item.id) return <form className="rounded-lg bg-subtle p-3 space-y-2 text-sm" onSubmit={event => void decide(event, item)}>
-      {decision.approve ? <p>{kind === 'plan' ? `Setujui ${item.name}?` : `Masukkan ${item.name} ke CRM Penjamin?`}</p>
+      {decision.approve ? <p>{kind === 'plan' ? `Setujui ${item.name}?` : `Masukkan ${item.name} ke CRM?`}</p>
         : <label className="rt-label">{kind === 'plan' ? 'Alasan penolakan' : 'Alasan dikembalikan'}<input className="rt-input" name="reason" required maxLength={500} disabled={busy} autoFocus /></label>}
       <div className="rt-actions"><Button autoFocus={decision.approve} variant={decision.approve ? 'primary' : 'destructive'} type="submit" loading={busy} disabled={busy}>{decision.approve ? 'Konfirmasi' : reject}</Button>
         <Button variant="ghost" type="button" disabled={busy} onClick={() => setDecision(null)}>Batal</Button></div>
@@ -98,9 +98,9 @@ export default function WorkApprovals({ client, workspace, view }: { client: Sup
         <h3 className="font-semibold">Closing Pipeline <span className="runtut-review-count">{data.deals.length}</span></h3>
         {data.deals.length === 0 ? empty : <ul className="divide-y rounded-lg border border-line divide-line">{data.deals.map(item => <li key={item.id} className="space-y-2 p-3">
           <h4 className="break-words font-semibold">{item.name}</h4>
-          {facts([['PIC', item.pic_name], ['Penjamin', `${item.payer_name} · ${item.payer_type}`], ['Dokumen', `${item.contract_kind} · ${item.contract_number}`],
+          {facts([['PIC', item.pic_name], ['Mitra', item.partner_name ?? '—'], ['Penjamin pembayaran', item.payers.join(', ')], ['Dokumen', `${item.contract_kind} · ${item.contract_number}`],
             ['Masa berlaku', `${showDate(item.contract_starts_on)} – ${showDate(item.contract_ends_on)}`], ['Perkiraan nilai', item.value == null ? '—' : currency.format(item.value)]])}
-          {!item.payer_key && <p className="rt-notice text-sm">Penjamin baru. Namanya harus sama persis dengan nama di SIMRS. Ejaannya bisa diperbaiki di Pipeline Mitra.</p>}
+          {!item.known && <p className="rt-notice text-sm">Mitra baru. Kalau sudah ada di CRM dengan nama lain, ganti dulu lewat Pipeline Mitra.</p>}
           {!item.synced_at && data.registrar ? controls(item, 'deal') : <Badge size="md" dot tone={item.synced_at ? 'success' : 'warning'}>{item.synced_at ? 'Masuk CRM' : 'Menunggu konfirmasi'}</Badge>}
         </li>)}</ul>}
       </section>}
