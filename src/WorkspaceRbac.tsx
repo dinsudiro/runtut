@@ -5,7 +5,7 @@ import { Button } from './components/affectui/button-clean';
 
 export const features = [
   ['space', 'Ruang Kerja'], ['plan', 'Target & Analitik'], ['visits', 'Kunjungan'], ['import', 'Impor Excel SIMRS'],
-  ['approvals', 'Approval'], ['crm', 'CRM Penjamin'], ['references', 'Setup Referensi'],
+  ['approvals', 'Approval'], ['crm', 'CRM Mitra dan Penjamin'], ['references', 'Setup Referensi'],
 ] as const;
 const roles = [
   ['director', 'Direktur'], ['manager', 'Manager'], ['coordinator', 'Koordinator'], ['staff', 'Staf / Pelaksana'],

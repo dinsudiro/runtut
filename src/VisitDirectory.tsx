@@ -1,5 +1,7 @@
 import MyUcc from './MyUcc';
 import PartnerDeals from './PartnerDeals';
+import Partners from './Partners';
+import VisitPartner from './VisitPartner';
 import WorkApprovals from './WorkApprovals';
 import CampaignLeads from './CampaignLeads';
 import LoadingRows from './components/LoadingRows';
@@ -41,6 +43,8 @@ type Visit = {
   doctor_name?: string | null;
   payer_name: string | null;
   payer_group: string | null;
+  partner_id?: string | null;
+  partner_name?: string | null;
   payer_type?: string | null;
   pic_utama?: string | null;
   pic_override?: string | null;
@@ -316,6 +320,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
       ['Pendapatan', data.revenue === null ? null : money.format(data.revenue)],
     ] },
     { title: 'Atribusi', fields: [
+      ['Mitra asal', data.partner_name ?? 'Tanpa mitra'], ...(data.payer_group ? [['Group SIMRS', data.payer_group]] : []),
       ['Teman UCC', data.ucc_referred === true ? data.ucc_affiliate_name : data.ucc_referred === false ? 'Bukan' : 'Belum ditentukan'],
       ['PIC Kunjungan', data.pic_assignment?.name ?? data.pic_override ?? data.pic_utama ?? 'Belum ditetapkan'],
       ...(data.pic_override ? [['PIC Utama (referensi)', data.pic_utama ?? 'Belum ditetapkan']] : []),
@@ -338,6 +343,8 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
           <dl className="rt-dl">{group.fields.map(([label, value]) => <div key={label}>
             <dt>{label}</dt><dd>{value ?? '—'}</dd>
           </div>)}</dl>
+          {group.title === 'Atribusi' && canEdit && <VisitPartner key={data.partner_id ?? 'none'} client={client} workspace={workspace} visit={id} current={data.partner_id ?? null}
+            onSaved={() => { setSaved(null); retry(); onChange(); }} />}
         </section>)}
         {data.procedures?.length ? <section className="rt-card space-y-2">
           <h3 className="font-semibold">Tindakan dan Kategori Perawatan</h3>
@@ -508,7 +515,7 @@ const workspacePages = [
   ['space', 'Ruang Kerja'],
   ['plan', 'Target & Analitik'],
   ['visits', 'Kunjungan'],
-  ['crm', 'CRM Penjamin'],
+  ['crm', 'CRM'],
   ['leads', 'Leads Campaign Ads'],
   ['reference', 'Setup Referensi'],
 ] as const;
@@ -519,6 +526,7 @@ const references = [
 ] as const;
 const spaces = [['task', 'Tugas Saya'], ['event', 'Event'], ['campaign', 'Campaign'], ['pipeline', 'Pipeline Mitra'],
   ['ucc', 'Teman UCC Saya'], ['claims', 'Approval']] as const;
+const crmViews = [['payer', 'Penjamin'], ['partner', 'Mitra']] as const;
 const approvalViews: [RequestStatus, string][] = [
   ['pending', 'Menunggu ACC'], ['approved', 'Riwayat disetujui'], ['rejected', 'Riwayat ditolak'],
 ];
@@ -547,7 +555,8 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const [visitPage, setVisitPage] = useState<'directory' | 'import'>('directory');
   const [approvalView, setApprovalView] = useState<RequestStatus>('pending');
   const [payer, setPayer] = useState<string | null>(null);
-  const [payerTab, setPayerTab] = useState<PayerProfileTab>('Profil Mitra');
+  const [crmView, setCrmView] = useState<typeof crmViews[number][0]>('payer');
+  const [payerTab, setPayerTab] = useState<PayerProfileTab>('Profil Penjamin');
   const request = useCallback((signal: AbortSignal) => client.rpc('runtut_workspace_bootstrap')
     .returns<{ memberships: Membership[]; initial_access: WorkspaceAccess | null }>().abortSignal(signal), [client]);
   const { data, pending, error, retry } = useQuery(request);
@@ -600,7 +609,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       ...(allowed.references ? references : []),
       ...(access.admin ? [['rbac', 'Kelola Anggota Tim'] as const] : []),
     ], referenceView, setReferenceKind),
-    crm: [], leads: [],
+    crm: submenu(crmViews, crmView, view => { setPayer(null); setCrmView(view); }), leads: [],
   };
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
   const menuIcons = {
@@ -698,13 +707,13 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={id => { if (allowed.visits) setApprovalVisit(id); }} />
     </> : activeSpace === 'pipeline' ? <PartnerDeals key={workspace.id} client={client} workspace={workspace.id}
-        onOpenCrm={allowed.crm ? payerKey => { setPayerTab('Kontrak'); setPayer(payerKey); setPage('crm'); } : undefined} />
+        onOpenCrm={allowed.crm ? payerKey => { setPayerTab('Kontrak'); setPayer(payerKey); setCrmView('payer'); setPage('crm'); } : undefined} />
       : activeSpace === 'ucc' ? <MyUcc key={workspace.id} client={client} workspace={workspace.id} />
       : activeSpace === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkPlans key={workspace.id + activeSpace} client={client} workspace={workspace.id} kind={activeSpace} /> : active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} /> : active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
-      : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
-      onSelect={value => { setPayerTab('Profil Mitra'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} /> : active === 'reference'
+      : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? crmView === 'partner' ? <Partners key={workspace.id} client={client} workspace={workspace.id} /> : <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
+      onSelect={value => { setPayerTab('Profil Penjamin'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} /> : active === 'reference'
       ? referenceView === 'rbac'
         ? <WorkspaceRbac key={workspace.id} client={client} workspace={workspace.id} userId={userId} onChange={() => reloadAccess(n => n + 1)} />
         : referenceView === 'ucc'
