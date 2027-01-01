@@ -2,6 +2,7 @@ import { Moon, Sun } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
+import UpdateNotice from './UpdateNotice';
 import VisitDirectory from './VisitDirectory';
 import { Button } from './components/affectui/button-clean';
 
@@ -141,6 +142,7 @@ export default function App() {
   return (
     <main className="runtut-app">
       <div className="runtut-frame">
+        <UpdateNotice />
         {supabase ? <AuthScreen client={supabase} /> : (
           <p role="status">Koneksi Supabase belum dikonfigurasi.</p>
         )}

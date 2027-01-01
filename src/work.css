@@ -53,3 +53,4 @@
 @media (pointer:coarse) { .work-switch button { min-height:40px; } .work-link { min-height:32px; } }
 /* Enam menu tetap muat di HP kecil. */
 @media (max-width:399px) { .runtut-shell .runtut-bottom-nav button { font-size:11px; letter-spacing:-.01em; } }
+.runtut-update { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; margin:8px; }
