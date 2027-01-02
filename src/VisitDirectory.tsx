@@ -677,8 +677,8 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
         }}>
         <Menu size={16} strokeWidth={1.75} aria-hidden="true" />
       </button>
-      {themeToggle}
       <h1 id="runtut-page-title">{title}</h1>
+      {themeToggle}
     </header>
     {children[active].length > 1 && <nav className="runtut-tabs runtut-tabs-mobile" aria-label="Submenu">
       {children[active].map(item => <button key={item.id} type="button"
