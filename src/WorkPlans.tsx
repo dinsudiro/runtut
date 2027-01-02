@@ -37,7 +37,7 @@ function statusOf(plan: Plan) {
 const period = (plan: Plan) => !plan.starts_on ? 'Belum diisi'
   : plan.ends_on && plan.ends_on !== plan.starts_on ? `${showDate(plan.starts_on)} – ${showDate(plan.ends_on)}` : showDate(plan.starts_on);
 
-export default function WorkPlans({ client, workspace, kind }: { client: SupabaseClient; workspace: string; kind: PlanType }) {
+export default function WorkPlans({ client, workspace, kind, readOnly = false }: { client: SupabaseClient; workspace: string; kind: PlanType; readOnly?: boolean }) {
   const label = kind === 'event' ? 'Event' : 'Campaign';
   const placeLabel = kind === 'event' ? 'Lokasi' : 'Kanal';
   const { data, loadError, reload, busy, error, message, run, clear } = useWork<Data>(client, 'runtut_work_plans', workspace, kind);
@@ -69,14 +69,14 @@ export default function WorkPlans({ client, workspace, kind }: { client: Supabas
   async function act(plan: Plan, action: string, extra: Record<string, unknown>, done: string) {
     if (await run(action, { ...extra, id: plan.id, revision: plan.revision }, done)) close(true);
   }
-  const canEdit = (plan: Plan) => plan.status !== 'dibatalkan' && (manager || (plan.mine && ['diajukan', 'ditolak'].includes(plan.status)));
-  const canFinish = (plan: Plan) => (manager || plan.mine) && ['disetujui', 'selesai'].includes(plan.status);
-  const canCancel = (plan: Plan) => ['diajukan', 'ditolak'].includes(plan.status) ? manager || plan.mine : manager && plan.status === 'disetujui';
+  const canEdit = (plan: Plan) => !readOnly && plan.status !== 'dibatalkan' && (manager || (plan.mine && ['diajukan', 'ditolak'].includes(plan.status)));
+  const canFinish = (plan: Plan) => !readOnly && (manager || plan.mine) && ['disetujui', 'selesai'].includes(plan.status);
+  const canCancel = (plan: Plan) => !readOnly && (['diajukan', 'ditolak'].includes(plan.status) ? manager || plan.mine : manager && plan.status === 'disetujui');
   const showCosts = manager || data.items.some(item => item.mine);
 
   return <div className="space-y-4">
     <div className="rt-actions work-actions">
-      <Button ref={editor.addButtonRef} type="button" onClick={() => show(null, 'edit')}>{manager ? `Tambah ${label}` : `Ajukan ${label}`}</Button>
+      {!readOnly && <Button ref={editor.addButtonRef} type="button" onClick={() => show(null, 'edit')}>{manager ? `Tambah ${label}` : `Ajukan ${label}`}</Button>}
       <ViewSwitch view={view} onChange={setView} />
     </div>
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}

@@ -11,7 +11,7 @@ import './work.css';
 
 type Task = {
   id: string; title: string; note: string | null; due_on: string | null; priority: string; status: string; revision: number;
-  for_me: boolean; can_edit: boolean; assignee: string; assignee_name: string; creator_name: string | null;
+  for_me: boolean; can_edit: boolean; can_status: boolean; assignee: string; assignee_name: string; creator_name: string | null;
   touchpoint_id: string | null; touchpoint_name: string | null;
 };
 type Data = { manager: boolean; people: Person[]; plans: { id: string; name: string; kind: string }[]; items: Task[] };
@@ -22,7 +22,7 @@ function toneOf(task: Task): BadgeTone {
   return task.status === 'Selesai' ? 'success' : task.due_on && task.due_on < todayJakarta() ? 'danger' : task.status === 'Dikerjakan' ? 'info' : 'neutral';
 }
 
-export default function WorkTasks({ client, workspace }: { client: SupabaseClient; workspace: string }) {
+export default function WorkTasks({ client, workspace, readOnly = false }: { client: SupabaseClient; workspace: string; readOnly?: boolean }) {
   const { data, loadError, reload, busy, error, message, run, clear } = useWork<Data>(client, 'runtut_work_tasks', workspace);
   const editor = useReferenceEditor();
   const [view, setView] = useState<'table' | 'calendar'>('table');
@@ -56,7 +56,7 @@ export default function WorkTasks({ client, workspace }: { client: SupabaseClien
 
   return <div className="space-y-4">
     <div className="rt-actions work-actions">
-      <Button ref={editor.addButtonRef} type="button" onClick={() => show(null, 'edit')}>{manager ? 'Tambah atau beri tugas' : 'Tambah tugas'}</Button>
+      {!readOnly && <Button ref={editor.addButtonRef} type="button" onClick={() => show(null, 'edit')}>{manager ? 'Tambah atau beri tugas' : 'Tambah tugas'}</Button>}
       <ViewSwitch view={view} onChange={setView} />
     </div>
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
@@ -96,9 +96,9 @@ export default function WorkTasks({ client, workspace }: { client: SupabaseClien
           if (await run('delete', { id: selected.id, revision: selected.revision }, 'Tugas dihapus.')) close(true);
         }}>Hapus tugas</Button><Button type="button" variant="ghost" disabled={busy} onClick={() => setMode('detail')}>Batal</Button></div></div>
         : <div className="rt-actions">
-          {selected.status !== 'Selesai' && <Button type="button" loading={busy} disabled={busy} onClick={() => change(selected, 'Selesai')}>Tandai selesai</Button>}
-          {selected.can_edit && <Button type="button" variant="secondary" disabled={busy} onClick={() => show(selected.id, 'edit')}>Ubah</Button>}
-          {selected.can_edit && <Button type="button" variant="ghost" disabled={busy} onClick={() => setMode('delete')}>Hapus</Button>}
+          {!readOnly && selected.can_status && selected.status !== 'Selesai' && <Button type="button" loading={busy} disabled={busy} onClick={() => change(selected, 'Selesai')}>Tandai selesai</Button>}
+          {!readOnly && selected.can_edit && <Button type="button" variant="secondary" disabled={busy} onClick={() => show(selected.id, 'edit')}>Ubah</Button>}
+          {!readOnly && selected.can_edit && <Button type="button" variant="ghost" disabled={busy} onClick={() => setMode('delete')}>Hapus</Button>}
           <Button type="button" variant="ghost" disabled={busy} onClick={() => close()}>Tutup</Button>
         </div>}
     </section>}
@@ -121,8 +121,8 @@ export default function WorkTasks({ client, workspace }: { client: SupabaseClien
           <td className="work-nowrap" data-label="Tenggat">{showDate(row.due_on)}{toneOf(row) === 'danger' && <small className="work-late">Terlambat</small>}</td>
           <td data-label="Prioritas"><Badge size="md" tone={priorityTone[row.priority]}>{row.priority}</Badge></td>
           <td data-label={scope === 'given' ? 'Untuk' : 'Dari'}>{scope === 'given' ? row.assignee_name : row.creator_name ?? 'Catatan sendiri'}</td>
-          <td data-label="Status"><select className="rt-input work-status" aria-label={`Status ${row.title}`} value={row.status} disabled={busy} onChange={event => change(row, event.target.value)}>
-            {taskStatuses.map(name => <option key={name}>{name}</option>)}</select></td>
+          <td data-label="Status">{readOnly || !row.can_status ? <Badge size="md" dot tone={toneOf(row)}>{row.status}</Badge> : <select className="rt-input work-status" aria-label={`Status ${row.title}`} value={row.status} disabled={busy} onChange={event => change(row, event.target.value)}>
+            {taskStatuses.map(name => <option key={name}>{name}</option>)}</select>}</td>
         </tr>)}</tbody></table></div>}
   </div>;
 }

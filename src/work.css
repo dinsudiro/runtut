@@ -69,3 +69,10 @@
 .contribution-total dd.contribution-note { margin-top:2px; color:var(--muted); font-size:13px; line-height:18px; font-weight:400; }
 .contribution-total[aria-busy=true] { opacity:.6; }
 @media (min-width:960px) { .contribution-patients td[data-label="Penjamin"], .contribution-patients td[data-label="Tindakan"], .contribution-patients td[data-label="Dasar hitungan"] { min-width:180px; } }
+
+/* Kelola Anggota: tim dan menunya */
+.team-member { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding-block: 12px; }
+.team-choices { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.team-menus, .team-units { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.team-menus legend { padding-bottom: 8px; }
+.team-units { gap: 2px 16px; max-height: 280px; overflow-y: auto; }

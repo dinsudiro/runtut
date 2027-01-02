@@ -28,7 +28,8 @@ export const payerProfileTabs = ['Profil Penjamin', 'Jejak Relasi', 'Agenda Foll
 
 export type PayerProfileTab = typeof payerProfileTabs[number];
 export type RecordTab = Exclude<PayerProfileTab, 'Profil Penjamin'>;
-export default function PayerCrm({ client, workspace, selected, onSelect, tab, onTabChange, onOpenPartner }: Scope & {
+export default function PayerCrm({ client, workspace, readOnly = false, selected, onSelect, tab, onTabChange, onOpenPartner }: Scope & {
+  readOnly?: boolean;
   selected: string | null; onSelect: (payer: string | null) => void;
   tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void; onOpenPartner: (partner: string) => void;
 }) {
@@ -86,12 +87,13 @@ export default function PayerCrm({ client, workspace, selected, onSelect, tab, o
     </section>
     {selected && <div className="runtut-detail-panel">
       <Button type="button" variant="ghost" className="crm-back mb-3" onClick={() => onSelect(null)}>Kembali ke portofolio</Button>
-      <PayerProfile key={selected} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} onOpenPartner={onOpenPartner} />
+      <PayerProfile key={selected} readOnly={readOnly} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} onOpenPartner={onOpenPartner} />
     </div>}
   </div>;
 }
 
-function PayerProfile({ client, workspace, payer, tab, onTabChange, onOpenPartner }: Scope & {
+function PayerProfile({ client, workspace, readOnly, payer, tab, onTabChange, onOpenPartner }: Scope & {
+  readOnly: boolean;
   payer: string; tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void; onOpenPartner: (partner: string) => void;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -156,18 +158,18 @@ function PayerProfile({ client, workspace, payer, tab, onTabChange, onOpenPartne
         <div><dt className="text-muted">Tipe Penjamin</dt><dd>{profile.payer_type}</dd></div>
         <div><dt className="text-muted">PIC Utama</dt><dd>{profile.pic_name ?? '—'}</dd></div>
       </dl>
-      <label className="rt-label">Nama kontak<input className={field} name="contact" defaultValue={profile.contact ?? ''} maxLength={160} /></label>
-      <label className="rt-label">Telepon atau email<input className={field} name="channel" defaultValue={profile.channel ?? ''} maxLength={160} /></label>
-      <Button variant="primary" type="submit" loading={busy} disabled={busy}>Simpan kontak</Button>
+      <label className="rt-label">Nama kontak<input className={field} name="contact" defaultValue={profile.contact ?? ''} maxLength={160} readOnly={readOnly} /></label>
+      <label className="rt-label">Telepon atau email<input className={field} name="channel" defaultValue={profile.channel ?? ''} maxLength={160} readOnly={readOnly} /></label>
+      {!readOnly && <Button variant="primary" type="submit" loading={busy} disabled={busy}>Simpan kontak</Button>}
     </form>}
     {tab === 'Profil Penjamin' && <RelatedPartners client={client} workspace={workspace} payer={payer} onOpen={onOpenPartner} />}
-    {tab !== 'Profil Penjamin' && <CrmRecords tab={tab} records={profile} busy={busy} onTabChange={onTabChange} onError={text => { setMessage(''); setError(text); }} onSave={save} />}
+    {tab !== 'Profil Penjamin' && <CrmRecords tab={tab} records={profile} busy={busy} readOnly={readOnly} onTabChange={onTabChange} onError={text => { setMessage(''); setError(text); }} onSave={save} />}
   </section>;
 }
 
 // Jejak relasi, agenda, dan kontrak. Dipakai bersama oleh penjamin dan mitra.
-export function CrmRecords({ tab, records, busy, onTabChange, onError, onSave }: {
-  tab: RecordTab; records: CrmData; busy: boolean; onTabChange: (tab: RecordTab) => void; onError: (text: string) => void;
+export function CrmRecords({ tab, records, busy, readOnly = false, onTabChange, onError, onSave }: {
+  readOnly?: boolean; tab: RecordTab; records: CrmData; busy: boolean; onTabChange: (tab: RecordTab) => void; onError: (text: string) => void;
   onSave: (action: string, input: Record<string, FormDataEntryValue>) => Promise<boolean>;
 }) {
   const [editor, setEditor] = useState<'activity' | 'contract' | null>(null);
@@ -184,7 +186,7 @@ export function CrmRecords({ tab, records, busy, onTabChange, onError, onSave }:
   }
   return <>
     {tab === 'Jejak Relasi' && <div className="space-y-4">
-      {editor !== 'activity' && <Button type="button" onClick={() => setEditor('activity')}>Catat interaksi</Button>}
+      {!readOnly && editor !== 'activity' && <Button type="button" onClick={() => setEditor('activity')}>Catat interaksi</Button>}
       {editor === 'activity' && <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'activity')}>
         <label className="rt-label">Jenis interaksi<select className={field} name="kind">
           {['Telepon', 'WhatsApp', 'Kunjungan', 'Rapat', 'Email'].map((kind) => <option key={kind}>{kind}</option>)}
@@ -204,7 +206,7 @@ export function CrmRecords({ tab, records, busy, onTabChange, onError, onSave }:
       </li>)}</ol>
     </div>}
     {tab === 'Agenda Follow-up' && <div className="space-y-3">
-      <Button variant="secondary" type="button" onClick={() => { setEditor('activity'); onTabChange('Jejak Relasi'); }}>Catat interaksi dan follow-up</Button>
+      {!readOnly && <Button variant="secondary" type="button" onClick={() => { setEditor('activity'); onTabChange('Jejak Relasi'); }}>Catat interaksi dan follow-up</Button>}
       {records.followups.length === 0 && <p className="text-sm">Belum ada tindak lanjut.</p>}
       <ul className="space-y-2">{records.followups.map((item) => <li key={item.id} className="space-y-2 rounded-lg border p-3 text-sm border-line">
         <p className="break-words font-semibold">{item.follow_up}</p>
@@ -212,11 +214,11 @@ export function CrmRecords({ tab, records, busy, onTabChange, onError, onSave }:
         <Badge size="md" dot tone={item.completed_at ? 'success' : item.due_on < today() ? 'danger' : 'info'}>
           {item.completed_at ? 'Selesai' : item.due_on < today() ? 'Lewat jatuh tempo' : 'Terjadwal'}
         </Badge>
-        {!item.completed_at && <Button variant="secondary" type="button" disabled={busy} onClick={() => void onSave('complete', { id: item.id })}>Tandai selesai</Button>}
+        {!readOnly && !item.completed_at && <Button variant="secondary" type="button" disabled={busy} onClick={() => void onSave('complete', { id: item.id })}>Tandai selesai</Button>}
       </li>)}</ul>
     </div>}
     {tab === 'Kontrak' && <div className="space-y-4">
-      {editor !== 'contract' && <Button type="button" onClick={() => setEditor('contract')}>Catat dokumen</Button>}
+      {!readOnly && editor !== 'contract' && <Button type="button" onClick={() => setEditor('contract')}>Catat dokumen</Button>}
       {editor === 'contract' && <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'contract')}>
         <label className="rt-label">Jenis dokumen<select className={field} name="kind">
           {['PKS', 'MoU', 'Perpanjangan', 'Adendum'].map((kind) => <option key={kind}>{kind}</option>)}

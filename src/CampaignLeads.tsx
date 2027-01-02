@@ -49,7 +49,7 @@ function Table({ columns, rows, actions = false, desc = true, initialColumn = 0 
   </div></>;
 }
 
-export default function CampaignLeads({ client, workspace, canLink }: { client: SupabaseClient; workspace: string; canLink: boolean }) {
+export default function CampaignLeads({ client, workspace, canLink, readOnly = false }: { client: SupabaseClient; workspace: string; canLink: boolean; readOnly?: boolean }) {
   const [data, setData] = useState<Data>();
   const [tab, setTab] = useState('Daftar Lead');
   const [filter, setFilter] = useState<Record<string, string>>({});
@@ -169,7 +169,7 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
       <label className="rt-label">Cari lead<input className={input} value={filter.q ?? ''} onChange={e => choose('q', e.target.value)} placeholder="Nama atau nomor telepon" /></label>
           <Button variant="secondary"  aria-controls="leads-filters" aria-expanded={filterOpen}
             onClick={() => setFilterOpen(open => !open)}>Filter{Object.entries(filter).filter(([key, value]) => key !== 'q' && value).length ? ' · Aktif' : ''}</Button>
-          <Button  onClick={() => show('edit')}>+ Tambah Lead</Button>
+          {!readOnly && <Button  onClick={() => show('edit')}>+ Tambah Lead</Button>}
         </div>
         <section id="leads-filters" className="leads-toolbar rt-card" hidden={!filterOpen} aria-label="Filter lead">
       <label className="rt-label">{tab === 'Agenda Follow-up' ? 'Periode follow-up' : 'Periode lead masuk'}<input type="month" className={input} value={filter.month ?? ''} onChange={e => choose('month', e.target.value)} /></label>
@@ -199,7 +199,7 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
         rows={followups.map(f => { const l = leadMap.get(f.lead_id)!; return { id: f.id,
           cells: tab === 'Jejak Follow-up' ? [f.created_at, l.name, f.actor, f.channel, f.outcome, f.note, f.next_action ? f.next_action + ' · ' + time(f.due_at) : null] :
             [l.name, f.due_at, l.interest, campaign(l.campaign_id), pic(l.pic_id), f.next_action, agendaStatus(f)],
-          action: f.done_at ? '—' : <Button variant="secondary"  onClick={() => show('followup', l.id)}>Catat hasil / Jadwal ulang</Button> }; })} />)}
+          action: readOnly || f.done_at ? '—' : <Button variant="secondary"  onClick={() => show('followup', l.id)}>Catat hasil / Jadwal ulang</Button> }; })} />)}
       </section>
     {panel && <section className="leads-detail rt-card min-w-0 space-y-4" aria-label="Rincian lead">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -221,10 +221,10 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
           ['Campaign', data?.campaigns.find(c => c.id === lead.campaign_id)?.name ?? '—'],
           ['Tanggal Lead Masuk', leadDate(lead.received_on)], ['Layanan diminati', lead.service], ['PIC', pic(lead.pic_id)],
         ].map(([label, value]) => <div key={label}><dt className="text-sm opacity-80">{label}</dt><dd>{value}</dd></div>)}</dl>
-        <div className="rt-actions">
+        {!readOnly && <div className="rt-actions">
           <Button variant="secondary" disabled={busy} onClick={() => show('edit', lead.id)}>Ubah profil</Button>
           <Button disabled={busy} onClick={() => show('followup', lead.id)}>Catat Follow-up</Button>
-        </div>
+        </div>}
         {nextFollowup && <p className="text-sm">Follow-up berikutnya · {time(nextFollowup.due_at)}{nextFollowup.next_action && ` · ${nextFollowup.next_action}`}</p>}
         {canLink && <section className="rt-card space-y-2" aria-label="Konversi SIMRS">
           <h3 className="font-semibold">Konversi SIMRS</h3>
@@ -232,17 +232,17 @@ export default function CampaignLeads({ client, workspace, canLink }: { client: 
             <p><Badge size="md" tone="success">Terkonversi</Badge> <strong>{money(lead.revenue)}</strong></p>
             <p className="text-sm">Registrasi {lead.registration ?? '—'}</p>
           </> : <p className="text-sm">Belum tertaut</p>}
-          <div className="rt-actions">
+          {!readOnly && <div className="rt-actions">
             <Button variant="secondary" disabled={busy} aria-expanded={panel.mode === 'link'}
               onClick={() => show(panel.mode === 'link' ? 'profile' : 'link', lead.id)}>
               {panel.mode === 'link' ? 'Tutup pencarian' : lead.visit_id ? 'Ganti kunjungan' : 'Cari kunjungan SIMRS'}
             </Button>
             {lead.visit_id && <Button variant="ghost" disabled={busy} onClick={() => void mutate('unlink', { id: lead.id })}>Lepas tautan</Button>}
-          </div>
+          </div>}
         </section>}
       </div>}
       {panel.mode === 'history' && lead && <>
-        <Button  onClick={() => show('followup', lead.id)}>+ Catat Follow-up</Button>
+        {!readOnly && <Button  onClick={() => show('followup', lead.id)}>+ Catat Follow-up</Button>}
         <Table key="history" columns={['Waktu', 'Petugas', 'Kanal', 'Hasil', 'Catatan', 'Tindak lanjut']}
           rows={(data?.followups ?? []).filter(f => f.lead_id === lead.id).map(f => ({
             id: f.id, cells: [f.created_at, f.actor, f.channel, f.outcome, f.note, f.next_action ? f.next_action + ' · ' + time(f.due_at) : null],
