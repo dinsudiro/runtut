@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ClassBadge, alerting, currency, percent, type Account, type AccountKind } from './CrmAccounts';
 import { ActivityForm } from './PayerCrm';
+import ListTools, { SortHead, useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import RowName from './components/RowName';
 import { todayJakarta } from './components/WorkCalendar';
@@ -24,6 +25,8 @@ function Trend({ row }: { row: Row }) {
   if (!change) return <small>Tetap</small>;
   return <small className="crm-trend" data-down={change < 0 || undefined}>{change < 0 ? 'Turun' : 'Naik'} {percent.format(Math.abs(change))}%</small>;
 }
+// Akun yang belum pernah dihubungi dihitung paling awal, kelas C tidak punya jadwal.
+const nextOrder = (row: Row) => row.class === 'C' ? null : row.due_on ?? '0000';
 function nextContact(row: Row) {
   if (row.class === 'C') return ['Tanpa jadwal', ''];
   if (!row.due_on) return ['Sekarang', ''];
@@ -46,6 +49,9 @@ export default function CrmMonitor({ client, workspace, readOnly, onOpen }: {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const panel = useRef<HTMLElement>(null);
+  const sorting = useSort<Row>([{ id: 'name', label: 'Nama', value: row => row.name }, { id: 'class', label: 'Kelas', value: row => row.class },
+    { id: 'revenue', label: 'Pendapatan bulan terakhir', value: row => row.month_revenue, desc: true },
+    { id: 'last', label: 'Kontak terakhir', value: row => row.last_contact }, { id: 'next', label: 'Kontak berikutnya', value: nextOrder }], 'Paling mendesak');
   useEffect(() => {
     const abort = new AbortController();
     setFailed(false);
@@ -80,7 +86,7 @@ export default function CrmMonitor({ client, workspace, readOnly, onOpen }: {
   if (!rows.length) return <p className="rt-empty">Belum ada penjamin atau mitra yang PIC-nya akun ini.</p>;
   const term = query.trim().toLowerCase();
   const scope = rows.filter(row => (!classes || classes.includes(row.class ?? '-')) && (!term || row.name.toLowerCase().includes(term)));
-  const shown = scope.filter(row => !filter || statusOf(row) === filter);
+  const shown = sorting.sort(scope.filter(row => !filter || statusOf(row) === filter));
   const month = rows.find(row => row.month_on)?.month_on;
   const revenueLabel = month ? `Pendapatan ${shortMonth.format(new Date(month + 'T00:00:00Z'))}` : 'Pendapatan';
 
@@ -89,11 +95,10 @@ export default function CrmMonitor({ client, workspace, readOnly, onOpen }: {
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     <div className="work-stages" role="group" aria-label="Saring status">{filters.map(([key, label]) => <button key={label} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
       <span>{label}</span><strong>{scope.filter(row => !key || statusOf(row) === key).length}</strong></button>)}</div>
-    <div className="rt-toolbar">
-      <label className="rt-label">Cari<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama penjamin atau mitra" onChange={event => setQuery(event.target.value)} /></label>
+    <ListTools active={Number(classes !== 'AB')} sorting={sorting} search={{ label: 'Cari akun', placeholder: 'Nama penjamin atau mitra', value: query, onChange: setQuery }}>
       <label className="rt-label">Kelas<select className="rt-input" value={classes} onChange={event => setClasses(event.target.value)}>
         <option value="AB">A dan B</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="">Semua kelas</option></select></label>
-    </div>
+    </ListTools>
     {noting && <section ref={panel} className="rt-card space-y-3" aria-label={`Catat interaksi ${noting.name}`}>
       <h2 className="font-semibold">{noting.name}</h2>
       {error && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
@@ -101,7 +106,7 @@ export default function CrmMonitor({ client, workspace, readOnly, onOpen }: {
     </section>}
     {shown.length === 0 ? <p className="rt-empty">Tidak ada akun yang cocok.</p>
       : <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Akun saya"><table className="rt-table">
-        <thead><tr><th scope="col">Penjamin atau mitra</th><th scope="col">Status</th><th scope="col">{revenueLabel}</th><th scope="col">Kontak terakhir</th><th scope="col">Kontak berikutnya</th>{!readOnly && <th scope="col">Interaksi</th>}</tr></thead>
+        <thead><tr><SortHead sorting={sorting} id="name">Penjamin atau mitra</SortHead><th scope="col">Status</th><SortHead sorting={sorting} id="revenue">{revenueLabel}</SortHead><SortHead sorting={sorting} id="last">Kontak terakhir</SortHead><SortHead sorting={sorting} id="next">Kontak berikutnya</SortHead>{!readOnly && <th scope="col">Interaksi</th>}</tr></thead>
         <tbody>{shown.map(row => {
           const [status, tone] = statuses[statusOf(row)];
           const [next, note] = nextContact(row);

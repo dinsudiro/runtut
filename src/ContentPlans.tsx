@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import ListTools, { SortHead, useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import RowName from './components/RowName';
 import WorkCalendar, { ViewSwitch, todayJakarta } from './components/WorkCalendar';
@@ -33,6 +34,8 @@ export default function ContentPlans({ client, workspace, readOnly = false }: { 
   const [status, setStatus] = useState('open');
   const [channel, setChannel] = useState('');
   const [mineOnly, setMineOnly] = useState(false);
+  const sorting = useSort<Content>([{ id: 'title', label: 'Judul', value: row => row.title }, { id: 'date', label: 'Tanggal tayang', value: row => row.publish_on }, { id: 'channel', label: 'Kanal', value: row => row.channel },
+    { id: 'format', label: 'Format', value: row => row.format }, { id: 'pic', label: 'PIC', value: row => row.pic_name }, { id: 'status', label: 'Status', value: row => statuses.indexOf(row.status) }], status === 'open' ? 'Tayang terdekat' : 'Tayang terbaru');
   const [openId, setOpenId] = useState<string | null>(null);
   const [mode, setMode] = useState<'detail' | 'edit' | 'publish' | 'delete'>('detail');
   if (!data) return loadError
@@ -43,8 +46,9 @@ export default function ContentPlans({ client, workspace, readOnly = false }: { 
   const matching = data.items.filter(item => (!channel || item.channel === channel) && (!mineOnly || item.mine)
     && (!words || [item.title, item.pic_name, item.touchpoint_name ?? ''].some(text => text.toLowerCase().includes(words))));
   // Yang belum tayang diurutkan dari tanggal terdekat. Kalender menampilkan semuanya kecuali yang batal.
-  const rows = matching.filter(item => !status || (status === 'open' ? !['Tayang', 'Batal'].includes(item.status) : item.status === status));
-  if (status === 'open') rows.reverse();
+  const listed = matching.filter(item => !status || (status === 'open' ? !['Tayang', 'Batal'].includes(item.status) : item.status === status));
+  if (status === 'open') listed.reverse();
+  const rows = sorting.sort(listed);
   const agenda = status === 'open' ? matching.filter(item => item.status !== 'Batal') : rows;
   const selected = data.items.find(item => item.id === openId);
   const editing = mode === 'edit' ? selected : undefined;
@@ -129,21 +133,20 @@ export default function ContentPlans({ client, workspace, readOnly = false }: { 
         </div>}
     </section>}
 
-    <div className="rt-toolbar">
-      <label className="rt-label rt-grow">Cari konten<input type="search" className="rt-input" value={query} maxLength={200} placeholder="Judul, PIC, atau campaign" onChange={event => setQuery(event.target.value)} /></label>
+    <ListTools active={Number(status !== 'open') + Number(Boolean(channel)) + Number(mineOnly)} sorting={sorting} search={{ label: 'Cari konten', placeholder: 'Judul, PIC, atau campaign', value: query, onChange: setQuery }}>
       <label className="rt-label">Status<select className="rt-input" value={status} onChange={event => setStatus(event.target.value)}>
         <option value="open">{view === 'calendar' ? 'Semua kecuali batal' : 'Belum tayang'}</option><option value="">Semua status</option>{options(statuses)}</select></label>
       <label className="rt-label">Kanal<select className="rt-input" value={channel} onChange={event => setChannel(event.target.value)}>
         <option value="">Semua kanal</option>{options(usedChannels)}</select></label>
       <label className="work-check"><input type="checkbox" checked={mineOnly} onChange={event => setMineOnly(event.target.checked)} />Milik saya</label>
-    </div>
+    </ListTools>
     {loadError && <p role="alert" className="rt-notice" data-tone="danger">Daftar terbaru gagal dimuat. <Button variant="secondary" onClick={reload}>Coba lagi</Button></p>}
     {view === 'calendar' ? <WorkCalendar label="Kalender konten" onOpen={id => show(id, 'detail')} items={agenda.map(row => ({
         id: row.id, title: row.title, starts_on: row.publish_on, tone: toneOf(row),
         detail: <span className="text-sm text-muted">{row.status} · {row.channel} · {row.pic_name}</span> }))} />
       : rows.length === 0 ? <p className="rt-empty">{data.items.length ? 'Tidak ada konten yang cocok.' : 'Belum ada rencana konten.'}</p>
       : <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Daftar konten"><table className="rt-table">
-        <thead><tr><th scope="col">Konten</th><th scope="col">Tanggal tayang</th><th scope="col">Kanal</th><th scope="col">Format</th><th scope="col">PIC</th><th scope="col">Status</th><th scope="col">Hasil</th></tr></thead>
+        <thead><tr><SortHead sorting={sorting} id="title">Konten</SortHead><SortHead sorting={sorting} id="date">Tanggal tayang</SortHead><SortHead sorting={sorting} id="channel">Kanal</SortHead><SortHead sorting={sorting} id="format">Format</SortHead><SortHead sorting={sorting} id="pic">PIC</SortHead><SortHead sorting={sorting} id="status">Status</SortHead><th scope="col">Hasil</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id} data-selected={row.id === openId || undefined}>
           <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.title}</RowName></button>{row.touchpoint_name && <small>{row.touchpoint_name}</small>}</th>
           <td className="work-nowrap" data-label="Tanggal tayang">{showDate(row.publish_on)}{isLate(row) && <small className="work-late">Terlambat</small>}</td>

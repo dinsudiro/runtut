@@ -1,6 +1,7 @@
 import RowName from './components/RowName';
 import { useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import ListTools, { SortHead, useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import WorkCalendar, { ViewSwitch, todayJakarta } from './components/WorkCalendar';
 import { Badge, type BadgeTone } from './components/affectui/badge-clean';
@@ -48,6 +49,10 @@ export default function WorkPlans({ client, workspace, kind, readOnly = false }:
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [mineOnly, setMineOnly] = useState(false);
+  const sorting = useSort<Plan>([{ id: 'name', label: 'Nama', value: row => row.name }, { id: 'date', label: 'Tanggal mulai', value: row => row.starts_on, desc: true },
+    { id: 'place', label: placeLabel, value: row => row.place }, { id: 'pic', label: 'PIC', value: row => row.pic_name },
+    ...(data?.manager || data?.items.some(item => item.mine) ? [{ id: 'budget', label: 'Anggaran', value: (row: Plan) => row.budget, desc: true }, { id: 'spend', label: 'Realisasi', value: (row: Plan) => row.spend, desc: true }] : []),
+    { id: 'status', label: 'Status', value: row => statuses.indexOf(statusOf(row)) }], 'Tanggal terbaru');
   if (!data) return loadError
     ? <p role="alert" className="rt-notice" data-tone="danger">{label} gagal dimuat. <Button variant="secondary" onClick={reload}>Coba lagi</Button></p>
     : <LoadingRows label={`Memuat ${label}…`} />;
@@ -55,8 +60,8 @@ export default function WorkPlans({ client, workspace, kind, readOnly = false }:
   const { manager } = data;
   const term = query.trim().toLowerCase();
   const waiting = data.items.filter(item => item.status === 'diajukan').length;
-  const rows = data.items.filter(item => (!term || [item.name, item.code, item.pic_name, item.place].some(text => text?.toLowerCase().includes(term)))
-    && (!status || statusOf(item) === status) && (!mineOnly || item.mine));
+  const rows = sorting.sort(data.items.filter(item => (!term || [item.name, item.code, item.pic_name, item.place].some(text => text?.toLowerCase().includes(term)))
+    && (!status || statusOf(item) === status) && (!mineOnly || item.mine)));
   const selected = data.items.find(item => item.id === openId);
   const editing = mode === 'edit' ? selected : undefined;
   function show(id: string | null, next: typeof mode) { clear(); setOpenId(id); setMode(next); editor.show(); }
@@ -143,20 +148,19 @@ export default function WorkPlans({ client, workspace, kind, readOnly = false }:
       </div>}
     </section>}
 
-    <div className="rt-toolbar">
-      <label className="rt-label rt-grow">Cari {label}<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, kode, atau PIC" onChange={event => setQuery(event.target.value)} /></label>
+    <ListTools active={Number(Boolean(status)) + Number(mineOnly)} sorting={sorting} search={{ label: `Cari ${label}`, placeholder: 'Nama, kode, atau PIC', value: query, onChange: setQuery }}>
       <label className="rt-label">Status<select className="rt-input" value={status} onChange={event => setStatus(event.target.value)}>
         <option value="">Semua status</option>{statuses.map(name => <option key={name}>{name}</option>)}</select></label>
       <label className="work-check"><input type="checkbox" checked={mineOnly} onChange={event => setMineOnly(event.target.checked)} />Milik saya</label>
-    </div>
+    </ListTools>
     {loadError && <p role="alert" className="rt-notice" data-tone="danger">Daftar terbaru gagal dimuat. <Button variant="secondary" onClick={reload}>Coba lagi</Button></p>}
     {view === 'calendar' ? <WorkCalendar label={`Kalender ${label}`} onOpen={id => show(id, 'detail')}
       items={rows.filter(row => status || !['ditolak', 'dibatalkan'].includes(row.status)).map(row => ({ id: row.id, title: row.name, starts_on: row.starts_on, ends_on: row.ends_on, tone: tones[statusOf(row)],
         detail: <span className="text-sm text-muted">{statusOf(row)} · {row.pic_name}</span> }))} />
       : rows.length === 0 ? <p className="rt-empty">{data.items.length ? `Tidak ada ${label.toLowerCase()} yang cocok.` : `Belum ada ${label.toLowerCase()}.`}</p>
       : <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label={`Daftar ${label}`}><table className="rt-table">
-        <thead><tr><th scope="col">{label}</th><th scope="col">Tanggal</th><th scope="col">{placeLabel}</th><th scope="col">PIC</th>
-          {showCosts && <><th scope="col" className="rt-num">Anggaran</th><th scope="col" className="rt-num">Realisasi</th></>}<th scope="col">Status</th></tr></thead>
+        <thead><tr><SortHead sorting={sorting} id="name">{label}</SortHead><SortHead sorting={sorting} id="date">Tanggal</SortHead><SortHead sorting={sorting} id="place">{placeLabel}</SortHead><SortHead sorting={sorting} id="pic">PIC</SortHead>
+          {showCosts && <><SortHead sorting={sorting} id="budget" className="rt-num">Anggaran</SortHead><SortHead sorting={sorting} id="spend" className="rt-num">Realisasi</SortHead></>}<SortHead sorting={sorting} id="status">Status</SortHead></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id} data-selected={row.id === openId || undefined}>
           <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.name}</RowName></button></th>
           <td className="work-nowrap" data-label="Tanggal">{period(row)}</td><td data-label={placeLabel}>{row.place ?? '—'}</td><td data-label="PIC">{row.pic_name}</td>

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import DealWinForm, { type Closing } from './DealWinForm';
+import ListTools, { SortHead, useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import RowName from './components/RowName';
 import WorkCalendar, { ViewSwitch, todayJakarta } from './components/WorkCalendar';
@@ -36,13 +37,17 @@ export default function PartnerDeals({ client, workspace, readOnly = false, onOp
   const [mode, setMode] = useState<'detail' | 'edit' | 'progress' | 'win' | 'lose' | 'delete'>('detail');
   const [query, setQuery] = useState('');
   const [stage, setStage] = useState('open');
+  const [pic, setPic] = useState('');
+  const sorting = useSort<Deal>([{ id: 'name', label: 'Nama mitra', value: row => row.name }, { id: 'stage', label: 'Tahap', value: row => [...openStages, 'Menang', 'Kalah'].indexOf(row.stage) },
+    { id: 'value', label: 'Perkiraan nilai', value: row => row.value, desc: true }, { id: 'next', label: 'Tanggal langkah berikutnya', value: row => row.next_on }, { id: 'pic', label: 'PIC', value: row => row.pic_name }], 'Langkah terdekat');
   if (!data) return loadError
     ? <p role="alert" className="rt-notice" data-tone="danger">Pipeline gagal dimuat. <Button variant="secondary" onClick={reload}>Coba lagi</Button></p>
     : <LoadingRows label="Memuat pipeline…" />;
   const { manager, registrar } = data;
   const term = query.trim().toLowerCase();
-  const rows = data.items.filter(item => (!stage || (stage === 'open' ? isOpen(item) : item.stage === stage))
-    && (!term || [item.name, item.partner_type, item.contact, item.pic_name].some(text => text?.toLowerCase().includes(term))));
+  const pics = new Map(data.items.map(item => [item.pic, item.pic_name]));
+  const rows = sorting.sort(data.items.filter(item => (!pic || item.pic === pic) && (!stage || (stage === 'open' ? isOpen(item) : item.stage === stage))
+    && (!term || [item.name, item.partner_type, item.contact, item.pic_name].some(text => text?.toLowerCase().includes(term)))));
   const selected = data.items.find(item => item.id === openId);
   const editing = mode === 'edit' ? selected : undefined;
   const editable = !readOnly && Boolean(selected?.can_edit);
@@ -143,18 +148,19 @@ export default function PartnerDeals({ client, workspace, readOnly = false, onOp
       return <button type="button" key={name} aria-pressed={stage === name} onClick={() => setStage(stage === name ? 'open' : name)}>
         <span>{name}</span><strong>{items.length}</strong><span>{total ? compact.format(total) : items.length ? 'Nilai belum diisi' : 'Kosong'}</span></button>;
     })}</div>
-    <div className="rt-toolbar">
-      <label className="rt-label rt-grow">Cari mitra<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, tipe, kontak, atau PIC" onChange={event => setQuery(event.target.value)} /></label>
+    <ListTools active={Number(stage !== 'open') + Number(Boolean(pic))} sorting={sorting} search={{ label: 'Cari mitra', placeholder: 'Nama, tipe, kontak, atau PIC', value: query, onChange: setQuery }}>
       <label className="rt-label">Tahap<select className="rt-input" value={stage} onChange={event => setStage(event.target.value)}>
         <option value="open">Masih berjalan</option><option value="">Semua tahap</option>{[...openStages, 'Menang', 'Kalah'].map(name => <option key={name}>{name}</option>)}</select></label>
-    </div>
+      {pics.size > 1 && <label className="rt-label">PIC<select className="rt-input" value={pic} onChange={event => setPic(event.target.value)}>
+        <option value="">Semua PIC</option>{[...pics].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>}
+    </ListTools>
     {loadError && <p role="alert" className="rt-notice" data-tone="danger">Daftar terbaru gagal dimuat. <Button variant="secondary" onClick={reload}>Coba lagi</Button></p>}
     {view === 'calendar' ? <WorkCalendar label="Kalender langkah berikutnya" onOpen={id => show(id, 'detail')}
       items={rows.filter(isOpen).map(row => ({ id: row.id, title: row.name, starts_on: row.next_on, tone: late(row) ? 'danger' : tones[row.stage],
         detail: <span className="text-sm text-muted">{row.next_step ?? row.stage} · {row.pic_name}</span> }))} />
       : rows.length === 0 ? <p className="rt-empty">{data.items.length ? 'Tidak ada mitra yang cocok.' : 'Belum ada mitra di pipeline.'}</p>
       : <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Daftar pipeline"><table className="rt-table">
-        <thead><tr><th scope="col">Mitra</th><th scope="col">Tahap</th><th scope="col" className="rt-num">Perkiraan nilai</th><th scope="col">Langkah berikutnya</th><th scope="col">Tanggal</th><th scope="col">PIC</th></tr></thead>
+        <thead><tr><SortHead sorting={sorting} id="name">Mitra</SortHead><SortHead sorting={sorting} id="stage">Tahap</SortHead><SortHead sorting={sorting} id="value" className="rt-num">Perkiraan nilai</SortHead><th scope="col">Langkah berikutnya</th><SortHead sorting={sorting} id="next">Tanggal</SortHead><SortHead sorting={sorting} id="pic">PIC</SortHead></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id} data-selected={row.id === openId || undefined}>
           <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.name}</RowName></button>{row.partner_type && <small>{row.partner_type}</small>}</th>
           <td data-label="Tahap"><Badge size="md" dot tone={tones[row.stage]}>{row.stage}</Badge>{waitingSync(row) && <small>Menunggu konfirmasi</small>}</td>

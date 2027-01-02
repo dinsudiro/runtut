@@ -6,6 +6,7 @@ import Partners from './Partners';
 import VisitPartner from './VisitPartner';
 import WorkApprovals from './WorkApprovals';
 import CampaignLeads from './CampaignLeads';
+import { SortHead } from './components/ListTools';
 import ActionBadge from './components/ActionBadge';
 import { useActionCounts, type ActionCounts } from './useActionCounts';
 import LoadingRows from './components/LoadingRows';
@@ -64,8 +65,10 @@ type Visit = {
   ucc_affiliate_name?: string | null;
   revenue: number | null;
 };
-type Filters = { search: string; from: string; to: string; unit: string; payerType: string };
-const emptyFilters: Filters = { search: '', from: '', to: '', unit: '', payerType: '' };
+type Filters = { search: string; from: string; to: string; unit: string; payerType: string; sort: string };
+const emptyFilters: Filters = { search: '', from: '', to: '', unit: '', payerType: '', sort: '' };
+const visitSorts = [['name', 'Nama pasien'], ['unit', 'Unit'], ['payer', 'Penjamin'], ['date_desc', 'Tanggal keluar terbaru'], ['date', 'Tanggal keluar terlama'],
+  ['name_desc', 'Nama pasien Z ke A'], ['unit_desc', 'Unit Z ke A'], ['payer_desc', 'Penjamin Z ke A']] as const;
 type FilterOptions = { units: string[]; payer_types: string[] };
 type Page = { rows: Visit[]; more: boolean; next_cursor: string | null };
 type Result<T> = { data: T | null; pending: boolean; error: boolean };
@@ -382,17 +385,18 @@ function VisitDetail({ client, workspace, id, canEdit, readOnly = false, onClose
         aria-labelledby="visit-title" className="runtut-sheet">{content}</dialog>;
 }
 
-function VisitPage({ client, workspace, canEdit, readOnly, filters, cursor, pageNumber, previous, next, onVisitChange }: {
+function VisitPage({ client, workspace, canEdit, readOnly, filters, cursor, pageNumber, previous, next, onVisitChange, onSort }: {
   client: SupabaseClient; workspace: string; canEdit: boolean; readOnly: boolean; filters: Filters; cursor: string | null;
-  pageNumber: number; previous: () => void; next: (cursor: string) => void; onVisitChange: () => void;
+  pageNumber: number; previous: () => void; next: (cursor: string) => void; onVisitChange: () => void; onSort: (sort: string) => void;
 }) {
+  const [id, direction] = filters.sort.split('_');
+  const sorting = { state: id ? { id, desc: direction === 'desc' } : null, columns: [], initial: '', choose: onSort,
+    // Tanggal keluar dimulai dari yang terbaru.
+    toggle: (next: string) => onSort(next === id ? direction ? next : next + '_desc' : next === 'date' ? 'date_desc' : next) };
   const [selected, select] = useState<string | null>(null);
-  const request = useCallback((signal: AbortSignal) => client.rpc('hospitalops_patient_search_page_v2', {
-    target_workspace: workspace, before_id: cursor, page_size: 25,
-    search_text: filters.search || null,
-    discharged_from: filters.from || null, discharged_to: filters.to || null,
-    visit_unit: filters.unit || null, payer_type: filters.payerType || null,
-  }).returns<Page>().abortSignal(signal), [client, workspace, cursor, filters]);
+  const request = useCallback((signal: AbortSignal) => client.rpc('runtut_visit_page', { w: workspace, payload: {
+    cursor, search: filters.search, from: filters.from, to: filters.to, unit: filters.unit, payer_type: filters.payerType, sort: filters.sort,
+  } }).returns<Page>().abortSignal(signal), [client, workspace, cursor, filters]);
   const { data, pending, error, retry } = useQuery(request);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [inline, setInline] = useState(() => window.matchMedia('(min-width: 1280px)').matches);
@@ -411,9 +415,9 @@ function VisitPage({ client, workspace, canEdit, readOnly, filters, cursor, page
     {data?.rows.length === 0 && <p className="rt-empty">Tidak ada kunjungan yang cocok.</p>}
     {!!data?.rows.length && <div className="rt-table-wrap visit-table-wrap">
       <table className="rt-table visit-table" aria-label="Daftar pasien">
-        <thead><tr><th scope="col">Pasien</th><th scope="col">{inline && selected ? 'Unit dan penjamin' : 'Unit'}</th>
-          {!(inline && selected) && <th scope="col">Penjamin</th>}
-          <th scope="col">Tanggal keluar</th></tr></thead>
+        <thead><tr><SortHead sorting={sorting} id="name">Pasien</SortHead><SortHead sorting={sorting} id="unit">{inline && selected ? 'Unit dan penjamin' : 'Unit'}</SortHead>
+          {!(inline && selected) && <SortHead sorting={sorting} id="payer">Penjamin</SortHead>}
+          <SortHead sorting={sorting} id="date">Tanggal keluar</SortHead></tr></thead>
         <tbody>{data.rows.map(visit => <tr key={visit.id} data-selected={selected === visit.id ? true : undefined}>
           <th scope="row">
             <button type="button" className="min-h-10 text-left font-semibold text-link underline underline-offset-4"
@@ -461,7 +465,7 @@ function WorkspaceVisits({ client, workspace, canEdit, readOnly, units }: { clie
   const cursor = cursors[cursors.length - 1];
   const invalidRange = Boolean(draft.from && draft.to && draft.from > draft.to);
   const activeFilters = Object.values(filters).some(Boolean);
-  const advancedFilters = Boolean(filters.from || filters.to || filters.unit || filters.payerType);
+  const advancedFilters = Boolean(filters.from || filters.to || filters.unit || filters.payerType || filters.sort);
   const fields = [
     { name: 'from', label: 'Tanggal keluar dari', type: 'date' },
     { name: 'to', label: 'Tanggal keluar sampai', type: 'date' },
@@ -478,7 +482,7 @@ function WorkspaceVisits({ client, workspace, canEdit, readOnly, units }: { clie
         <span className="sr-only">Cari kunjungan</span>
         <Search size={16} aria-hidden="true" />
         <input type="search" className="rt-input" maxLength={120}
-          placeholder="Nama pasien, nomor RM, atau registrasi"
+          placeholder="Nama, RM, atau registrasi"
           value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })} />
       </label>
       <details className="visit-filter-details" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
@@ -504,6 +508,12 @@ function WorkspaceVisits({ client, workspace, canEdit, readOnly, units }: { clie
                 {values.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </label>)}
+            <label className="block min-w-0 text-sm">Urutkan
+              <select className="rt-input mt-1 block w-full min-w-0" value={draft.sort} onChange={event => setDraft({ ...draft, sort: event.target.value })}>
+                <option value="">Data terbaru masuk</option>
+                {/* Urutan Z ke A hanya dari judul kolom, jadi tampil di sini kalau sedang dipakai. */}
+                {visitSorts.filter(([id]) => id === draft.sort || !id.endsWith('_desc') || id === 'date_desc').map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select></label>
           </div>
           {options.pending && <p role="status" className="mt-2 text-sm">Memuat pilihan filter…</p>}
           {options.error && <LoadError message="Pilihan filter gagal dimuat." retry={options.retry} />}
@@ -515,7 +525,8 @@ function WorkspaceVisits({ client, workspace, canEdit, readOnly, units }: { clie
       {invalidRange && <p role="alert" className="rt-notice" data-tone="danger">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
     </form>
     <VisitPage key={JSON.stringify([filters, cursor])} client={client} workspace={workspace}
-      canEdit={canEdit} readOnly={readOnly} onVisitChange={options.retry} filters={filters} cursor={cursor} pageNumber={cursors.length}
+      canEdit={canEdit} readOnly={readOnly} onVisitChange={options.retry} filters={filters}
+      onSort={sort => { setDraft(current => ({ ...current, sort })); setFilters(current => ({ ...current, sort })); setCursors([null]); }} cursor={cursor} pageNumber={cursors.length}
       previous={() => setCursors((current) => current.length > 1 ? current.slice(0, -1) : current)}
       next={(next) => setCursors((current) => current[current.length - 1] === next ? current : [...current, next])} />
   </>;

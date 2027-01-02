@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ArrowLeft } from 'lucide-react';
+import ListTools, { SortHead, useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import RowName from './components/RowName';
 import { Button } from './components/affectui/button-clean';
@@ -134,9 +135,9 @@ export default function MyContribution({ client, workspace }: { client: Supabase
             onClick={() => { setDim(key); setFull(false); }}>{name}</button>)}</nav>
           {dim === 'procedure' && <p className="text-muted">Satu kunjungan bisa punya beberapa tindakan, jadi jumlah baris di sini bisa lebih besar dari totalnya.</p>}
           {dim === 'source' && <p className="text-muted">Tiap kunjungan dihitung untuk satu PIC. Urutannya: PIC di kunjungan, Teman UCC, mitra, lalu tipe penjamin.</p>}
-          {dim === 'plan' && !all && data.plans.length > 0 ? <PlanTable rows={rows} plans={data.plans} mine={own} full={full} blankName={blankName} onOpen={openable} /> : <ContributionTable label={`Kontribusi per ${dimLabel}`} first={dimLabel} rows={full ? rows : rows.slice(0, topRows)} nameOf={nameOf}
+          {dim === 'plan' && !all && data.plans.length > 0 ? <PlanTable rows={rows} plans={data.plans} mine={own} full={full} blankName={blankName} onOpen={openable} /> : <ContributionTable label={`Kontribusi per ${dimLabel}`} first={dimLabel} rows={rows} limit={full ? undefined : topRows} nameOf={nameOf}
             onOpen={openable && (row => openable({ title: nameOf(row), dim, key: row.key }))} />}
-          {rowCount > topRows && <Button type="button" variant="ghost" onClick={() => setFull(!full)}>{full ? 'Tampilkan 10 teratas' : `Tampilkan semua ${number.format(rowCount)}`}</Button>}
+          {rowCount > topRows && <Button type="button" variant="ghost" onClick={() => setFull(!full)}>{full ? 'Tampilkan 10 saja' : `Tampilkan semua ${number.format(rowCount)}`}</Button>}
         </section>
       </>}
     </div>
@@ -146,12 +147,15 @@ export default function MyContribution({ client, workspace }: { client: Supabase
 // Event dan campaign di kontribusi satu anggota. Yang dikelolanya juga menampilkan total seluruh event, yang tidak ikut dijumlahkan.
 function PlanTable({ rows, plans, mine, full, blankName, onOpen }: { rows: Row[]; plans: Plan[]; mine: boolean; full: boolean; blankName: string; onOpen?: (drill: Drill) => void }) {
   const managed = new Map(plans.map(plan => [plan.id, plan]));
-  const list = [...rows, ...plans.filter(plan => plan.own === 0).map(plan => ({ key: plan.id, name: plan.name, visits: 0, revenue: 0 }))];
+  const sorting = useSort<Row>([{ id: 'name', label: 'Nama', value: row => row.key === '' ? blankName : row.name }, { id: 'visits', label: 'Kunjungan', value: row => row.visits, desc: true }, { id: 'revenue', label: 'Pendapatan', value: row => row.revenue, desc: true },
+    { id: 'eventVisits', label: 'Total kunjungan event', value: row => managed.get(row.key)?.visits, desc: true }, { id: 'eventRevenue', label: 'Total pendapatan event', value: row => managed.get(row.key)?.revenue, desc: true }], 'Kontribusi terbesar');
+  const list = sorting.sort([...rows, ...plans.filter(plan => plan.own === 0).map(plan => ({ key: plan.id, name: plan.name, visits: 0, revenue: 0 }))]);
   return <>
     <p className="text-muted">Total event mencakup semua pasien dari event dan campaign yang {mine ? 'saya' : 'anggota ini'} kelola, termasuk yang PIC-nya orang lain. Total ini tidak ditambahkan ke kontribusi.</p>
+    {list.length > 1 && <ListTools sorting={sorting} />}
     <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Kontribusi per Event & campaign"><table className="rt-table">
-      <thead><tr><th scope="col">Event & campaign</th><th scope="col" className="rt-num">Kunjungan</th><th scope="col" className="rt-num">Pendapatan</th>
-        <th scope="col" className="rt-num">Total kunjungan event</th><th scope="col" className="rt-num">Total pendapatan event</th></tr></thead>
+      <thead><tr><SortHead sorting={sorting} id="name">Event & campaign</SortHead><SortHead sorting={sorting} id="visits" className="rt-num">Kunjungan</SortHead><SortHead sorting={sorting} id="revenue" className="rt-num">Pendapatan</SortHead>
+        <SortHead sorting={sorting} id="eventVisits" className="rt-num">Total kunjungan event</SortHead><SortHead sorting={sorting} id="eventRevenue" className="rt-num">Total pendapatan event</SortHead></tr></thead>
       <tbody>{(full ? list : list.slice(0, topRows)).map(row => {
         const plan = managed.get(row.key);
         const name = row.key === '' ? blankName : row.name ?? 'Nama tidak tersedia';
@@ -165,11 +169,12 @@ function PlanTable({ rows, plans, mine, full, blankName, onOpen }: { rows: Row[]
   </>;
 }
 
-function ContributionTable({ label, first, rows, nameOf, onOpen }: { label: string; first: string; rows: Row[]; nameOf: (row: Row) => string; onOpen?: (row: Row) => void }) {
-  return <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label={label}><table className="rt-table">
-    <thead><tr><th scope="col">{first}</th><th scope="col" className="rt-num">Kunjungan</th><th scope="col" className="rt-num">Pendapatan</th></tr></thead>
-    <tbody>{rows.map(row => <tr key={row.key}><th scope="row">{onOpen ? <button type="button" className="work-link" onClick={() => onOpen(row)}><RowName>{nameOf(row)}</RowName></button> : <RowName>{nameOf(row)}</RowName>}</th>
-      <td className="rt-num" data-label="Kunjungan">{number.format(row.visits)}</td><td className="rt-num" data-label="Pendapatan">{rupiah(row.revenue)}</td></tr>)}</tbody></table></div>;
+function ContributionTable({ label, first, rows, limit, nameOf, onOpen }: { label: string; first: string; rows: Row[]; limit?: number; nameOf: (row: Row) => string; onOpen?: (row: Row) => void }) {
+  const sorting = useSort<Row>([{ id: 'name', label: 'Nama', value: nameOf }, { id: 'visits', label: 'Kunjungan', value: row => row.visits, desc: true }, { id: 'revenue', label: 'Pendapatan', value: row => row.revenue, desc: true }], 'Kontribusi terbesar');
+  return <>{rows.length > 1 && <ListTools sorting={sorting} />}<div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label={label}><table className="rt-table">
+    <thead><tr><SortHead sorting={sorting} id="name">{first}</SortHead><SortHead sorting={sorting} id="visits" className="rt-num">Kunjungan</SortHead><SortHead sorting={sorting} id="revenue" className="rt-num">Pendapatan</SortHead></tr></thead>
+    <tbody>{sorting.sort(rows).slice(0, limit).map(row => <tr key={row.key}><th scope="row">{onOpen ? <button type="button" className="work-link" onClick={() => onOpen(row)}><RowName>{nameOf(row)}</RowName></button> : <RowName>{nameOf(row)}</RowName>}</th>
+      <td className="rt-num" data-label="Kunjungan">{number.format(row.visits)}</td><td className="rt-num" data-label="Pendapatan">{rupiah(row.revenue)}</td></tr>)}</tbody></table></div></>;
 }
 
 function ContributionPatients({ client, workspace, drill, scope, manager, context, onClose }: {
