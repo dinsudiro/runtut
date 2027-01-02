@@ -262,8 +262,9 @@ body:has(dialog[open]) { overflow:hidden; }
 .crm-payer-note[data-tone=danger] { color:var(--danger); }
 .crm-payer-note[data-tone=warning] { color:var(--warning); }
 .crm-account-head { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
-.crm-contact-task { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
-.crm-contact-task > :first-child { flex:1 1 260px; }
+.crm-trend { white-space:nowrap; }
+.rt-table small.crm-trend[data-down] { color:var(--danger); }
+.rt-table small.crm-trend:not([data-down]) { color:var(--success); }
 .crm-contribution { text-align:right; font-variant-numeric:tabular-nums; }
 .crm-timeline { margin-inline-start:8px; padding-inline-start:16px; border-inline-start:1px solid var(--line); }
 .crm-timeline li { position:relative; background:var(--surface); }

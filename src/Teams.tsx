@@ -5,13 +5,13 @@ import { Button } from './components/affectui/button-clean';
 import { useWork, type Person } from './useWork';
 import './work.css';
 
-export type TeamMenu = 'task' | 'event' | 'campaign' | 'pipeline' | 'ucc' | 'content' | 'contribution' | 'approvals' | 'plan' | 'visits' | 'crm' | 'leads';
+export type TeamMenu = 'task' | 'monitor' | 'event' | 'campaign' | 'pipeline' | 'ucc' | 'content' | 'contribution' | 'approvals' | 'plan' | 'visits' | 'crm' | 'leads';
 type Level = 'none' | 'view' | 'edit';
 type Team = { id: string; name: string; plan_unit: string | null; visit_units: string[]; revision: number; levels: Record<TeamMenu, Level>; members: number };
 type Member = Person & { role: string; teams: string[] };
 type Data = { teams: Team[]; people: Member[]; plan_units: string[]; visit_units: string[] };
 const groups: [string, [TeamMenu, string][]][] = [
-  ['Ruang Kerja', [['task', 'Tugas Saya'], ['event', 'Event'], ['campaign', 'Campaign'], ['pipeline', 'Pipeline Mitra'], ['ucc', 'Teman UCC Saya'],
+  ['Ruang Kerja', [['task', 'Tugas Saya'], ['monitor', 'Monitoring CRM'], ['event', 'Event'], ['campaign', 'Campaign'], ['pipeline', 'Pipeline Mitra'], ['ucc', 'Teman UCC Saya'],
     ['content', 'Rencana Konten'], ['contribution', 'Kontribusi Saya'], ['approvals', 'Approval']]],
   ['Menu lain', [['plan', 'Target & Analitik'], ['visits', 'Kunjungan'], ['crm', 'CRM'], ['leads', 'Leads Campaign Ads']]],
 ];

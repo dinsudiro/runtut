@@ -9,24 +9,23 @@ import './work.css';
 
 export type AccountKind = 'payer' | 'partner';
 type AccountClass = 'A' | 'B' | 'C' | 'none';
-type Account = {
-  kind?: AccountKind; account: string; name: string; type: string | null; pic_name: string | null; mine: boolean;
+export type Account = {
+  account: string; name: string; type: string | null; pic_name: string | null; mine: boolean;
   class: AccountClass | null; auto_class: AccountClass | null; manual: boolean; revenue: number; share: number | null;
   month_on: string | null; month_revenue: number; base_revenue: number | null; base_months: number;
   last_contact: string | null; due_on: string | null; overdue: boolean; dropped: boolean; handled: boolean;
 };
 type Rules = { class_a: number; class_b: number; drop_pct: number; days_a: number; days_b: number };
 type Data = { can_edit: boolean; rules: Rules; items: Account[] };
-type Scope = { client: SupabaseClient; workspace: string };
 
-const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
-const percent = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
+export const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+export const percent = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
 const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const showMonth = (value: string) => monthName.format(new Date(value + 'T00:00:00Z'));
 const classTone: Record<AccountClass, BadgeTone> = { A: 'purple', B: 'info', C: 'neutral', none: 'neutral' };
 const className = (value: AccountClass) => value === 'none' ? 'Bukan akun' : `Kelas ${value}`;
 const kindName = { payer: 'penjamin', partner: 'mitra' };
-const alerting = (item: Account) => item.dropped && !item.handled;
+export const alerting = (item: Account) => item.dropped && !item.handled;
 const noPic = (item: Account) => item.class === 'A' && !item.pic_name;
 const needsAction = (item: Account) => item.overdue || alerting(item) || noPic(item);
 
@@ -80,7 +79,7 @@ function contactText(item: Account) {
   return item.overdue ? `Jadwal kontak lewat sejak ${showDate(item.due_on)}` : `Kontak berikutnya ${showDate(item.due_on)}`;
 }
 
-// Alasan sebuah akun perlu diperhatikan, dipakai di daftar, profil, dan Tugas Saya.
+// Alasan sebuah akun perlu diperhatikan, dipakai di daftar dan profil.
 export function AccountNotes({ item }: { item: Account }) {
   return <>
     {item.dropped && <span className="crm-payer-note" data-tone={item.handled ? undefined : 'danger'}><TrendingDown size={16} aria-hidden="true" /><span>{dropText(item)}{item.handled ? '. Sudah dihubungi' : ''}</span></span>}
@@ -160,36 +159,4 @@ export function AccountStatus({ state, account, kind, readOnly }: { state: CrmAc
       <option value="A">Kelas A</option><option value="B">Kelas B</option><option value="C">Kelas C</option>
       <option value="none">Bukan akun, tidak perlu dihubungi</option></select></label>}
   </div>;
-}
-
-// Kontak yang jatuh tempo di Tugas Saya. Selesai sendiri begitu interaksinya dicatat di CRM.
-export function ContactTasks({ client, workspace, onOpen }: Scope & { onOpen: (kind: AccountKind, account: string) => void }) {
-  const [items, setItems] = useState<Account[]>();
-  const [failed, setFailed] = useState(false);
-  const [all, setAll] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const abort = new AbortController();
-    setFailed(false);
-    void (async () => {
-      try {
-        const result = await client.rpc('runtut_crm_accounts', { w: workspace, action: 'due' }).returns<Account[]>().abortSignal(abort.signal);
-        if (abort.signal.aborted) return;
-        if (result.error) setFailed(true); else setItems((result.data ?? []) as Account[]);
-      } catch { if (!abort.signal.aborted) setFailed(true); }
-    })();
-    return () => abort.abort();
-  }, [client, workspace, attempt]);
-  if (failed) return <p role="alert" className="rt-notice" data-tone="danger">Jadwal kontak gagal dimuat. <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></p>;
-  if (!items?.length) return null;
-  const rows = all ? items : items.slice(0, 3);
-  return <section className="rt-card space-y-3" aria-labelledby="contact-tasks-title">
-    <div><h2 id="contact-tasks-title" className="font-semibold">Perlu dihubungi <span className="runtut-review-count">{items.length}</span></h2>
-      <p className="text-sm text-muted">Selesai otomatis setelah interaksinya dicatat di CRM.</p></div>
-    <ul className="divide-y divide-line">{rows.map(item => <li key={item.kind + item.account} className="crm-contact-task py-3">
-      <div className="min-w-0 space-y-1 text-sm"><span className="crm-account-head"><strong className="break-words">{item.name}</strong><ClassBadge value={item.class} /></span>
-        <span className="block text-muted">{item.mine ? 'PIC saya' : `PIC ${item.pic_name ?? 'belum ditetapkan'}`}</span><AccountNotes item={item} /></div>
-      <Button type="button" variant="secondary" aria-label={`Buka ${item.name} di CRM`} onClick={() => onOpen(item.kind ?? 'payer', item.account)}>Buka di CRM</Button></li>)}</ul>
-    {items.length > 3 && <Button type="button" variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Tampilkan lebih sedikit' : `Lihat semua (${items.length})`}</Button>}
-  </section>;
 }

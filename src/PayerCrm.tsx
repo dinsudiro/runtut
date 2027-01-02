@@ -178,6 +178,31 @@ function PayerProfile({ accounts, client, workspace, readOnly, payer, tab, onTab
   </section>;
 }
 
+// Isian catat interaksi, dipakai juga di Monitoring CRM.
+export function ActivityForm({ busy, onError, onSave, onCancel }: {
+  busy: boolean; onError: (text: string) => void; onSave: (input: Record<string, FormDataEntryValue>) => void; onCancel: () => void;
+}) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const input = Object.fromEntries(new FormData(event.currentTarget));
+    if (Boolean(String(input.follow_up ?? '').trim()) !== Boolean(input.due_on)) {
+      onError('Isi tindak lanjut dan tanggal jatuh tempo bersamaan.'); return;
+    }
+    onSave(input);
+  }
+  return <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={submit}>
+    <label className="rt-label">Jenis interaksi<select className={field} name="kind">
+      {['Telepon', 'WhatsApp', 'Kunjungan', 'Rapat', 'Email'].map((kind) => <option key={kind}>{kind}</option>)}
+    </select></label>
+    <label className="rt-label">Tanggal interaksi<input className={field} type="date" name="occurred_on" defaultValue={today()} required /></label>
+    <label className="rt-label">Hasil interaksi<textarea className={field} name="summary" required maxLength={2000} /></label>
+    <label className="rt-label">Tindak lanjut<input className={field} name="follow_up" maxLength={500} /></label>
+    <label className="rt-label">Jatuh tempo<input className={field} type="date" name="due_on" /></label>
+    <Button variant="primary" type="submit" loading={busy} disabled={busy}>Catat interaksi</Button>
+    <Button variant="ghost" type="button" disabled={busy} onClick={() => onCancel()}>Batal</Button>
+  </form>;
+}
+
 // Jejak relasi, agenda, dan kontrak. Dipakai bersama oleh penjamin dan mitra.
 export function CrmRecords({ tab, records, busy, readOnly = false, onTabChange, onError, onSave }: {
   readOnly?: boolean; tab: RecordTab; records: CrmData; busy: boolean; onTabChange: (tab: RecordTab) => void; onError: (text: string) => void;
@@ -187,9 +212,6 @@ export function CrmRecords({ tab, records, busy, readOnly = false, onTabChange, 
   function submit(event: FormEvent<HTMLFormElement>, action: string) {
     event.preventDefault();
     const input = Object.fromEntries(new FormData(event.currentTarget));
-    if (action === 'activity' && Boolean(String(input.follow_up ?? '').trim()) !== Boolean(input.due_on)) {
-      onError('Isi tindak lanjut dan tanggal jatuh tempo bersamaan.'); return;
-    }
     if (action === 'contract' && String(input.ends_on) < String(input.starts_on)) {
       onError('Tanggal berakhir harus sama dengan atau setelah tanggal mulai.'); return;
     }
@@ -198,17 +220,7 @@ export function CrmRecords({ tab, records, busy, readOnly = false, onTabChange, 
   return <>
     {tab === 'Jejak Relasi' && <div className="space-y-4">
       {!readOnly && editor !== 'activity' && <Button type="button" onClick={() => setEditor('activity')}>Catat interaksi</Button>}
-      {editor === 'activity' && <form className="space-y-3 rounded-lg border p-3 border-line" onSubmit={(event) => submit(event, 'activity')}>
-        <label className="rt-label">Jenis interaksi<select className={field} name="kind">
-          {['Telepon', 'WhatsApp', 'Kunjungan', 'Rapat', 'Email'].map((kind) => <option key={kind}>{kind}</option>)}
-        </select></label>
-        <label className="rt-label">Tanggal interaksi<input className={field} type="date" name="occurred_on" defaultValue={today()} required /></label>
-        <label className="rt-label">Hasil interaksi<textarea className={field} name="summary" required maxLength={2000} /></label>
-        <label className="rt-label">Tindak lanjut<input className={field} name="follow_up" maxLength={500} /></label>
-        <label className="rt-label">Jatuh tempo<input className={field} type="date" name="due_on" /></label>
-        <Button variant="primary" type="submit" loading={busy} disabled={busy}>Catat interaksi</Button>
-      <Button variant="ghost" type="button" disabled={busy} onClick={() => setEditor(null)}>Batal</Button>
-      </form>}
+      {editor === 'activity' && <ActivityForm busy={busy} onError={onError} onSave={input => void onSave('activity', input).then(done => { if (done) setEditor(null); })} onCancel={() => setEditor(null)} />}
       {records.activity.length === 0 && <p className="text-sm">Belum ada interaksi.</p>}
       <ol className="crm-timeline space-y-2">{records.activity.map((item) => <li key={item.id} className="rounded-lg border p-3 text-sm border-line">
         <p className="font-semibold">{item.kind} · {displayDate(item.occurred_on)}</p>

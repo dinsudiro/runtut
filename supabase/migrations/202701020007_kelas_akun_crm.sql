@@ -107,8 +107,21 @@ create function public.runtut_crm_accounts(w uuid, action text, payload jsonb de
 language plpgsql security definer set search_path='' as $$
 declare account_kind text := coalesce(payload->>'kind','payer'); target text := payload->>'account'; choice text := nullif(payload->>'class','');
 begin
+  -- Monitoring CRM: hanya akun yang PIC-nya orang yang sedang masuk, termasuk untuk manager.
+  if action='monitor' then
+    perform runtut_private.rbac_require(w,'space'); perform runtut_private.menu_require(w,'monitor',false);
+    return coalesce((select jsonb_agg(to_jsonb(a)-'visible'||jsonb_build_object('kind',k.kind,'last_kind',n.kind,'last_summary',n.summary)
+        order by (a.dropped and not a.handled) desc,a.overdue desc,a.class nulls last,a.revenue desc,a.name,a.account)
+      from (values ('payer'),('partner')) k(kind) cross join lateral runtut_private.crm_accounts(w,k.kind) a
+      left join lateral (select q.kind,left(q.summary,160) as summary from (
+          select x.kind,x.summary,x.occurred_on,x.created_at from runtut_private.payer_crm_activity x where k.kind='payer' and x.workspace_id=w and x.payer_key=a.account
+          union all select y.kind,y.summary,y.occurred_on,y.created_at from runtut_private.partner_activity y
+            where k.kind='partner' and y.workspace_id=w and y.partner_id::text=a.account and y.kind<>'Pipeline') q
+        where q.occurred_on=a.last_contact order by q.created_at desc limit 1) n on true
+      where a.mine and a.class in ('A','B','C')),'[]'::jsonb);
+  end if;
   perform runtut_private.rbac_require(w,'crm');
-  perform runtut_private.menu_require(w,'crm',action not in ('list','due'));
+  perform runtut_private.menu_require(w,'crm',action<>'list');
   if account_kind not in ('payer','partner') then raise invalid_parameter_value; end if;
 
   if action='list' then
@@ -116,11 +129,6 @@ begin
       'rules',to_jsonb(runtut_private.crm_account_rules(w))-'workspace_id',
       'items',coalesce((select jsonb_agg(to_jsonb(a)-'visible' order by a.revenue desc,a.name,a.account)
         from runtut_private.crm_accounts(w,account_kind) a where a.visible and (a.class is not null or a.revenue>0)),'[]'::jsonb));
-  elsif action='due' then
-    -- Akun yang perlu dihubungi sekarang. Hilang sendiri begitu interaksinya dicatat.
-    return coalesce((select jsonb_agg(to_jsonb(q)-'visible' order by (q.dropped and not q.handled) desc,q.class,q.revenue desc,q.account)
-      from (select k.kind,a.* from (values ('payer'),('partner')) k(kind) cross join lateral runtut_private.crm_accounts(w,k.kind) a
-        where a.visible and (a.overdue or (a.dropped and not a.handled))) q),'[]'::jsonb);
   end if;
 
   if not runtut_private.work_manager(w) then raise insufficient_privilege using message='Kelas akun hanya bisa diatur manager.'; end if;
@@ -150,3 +158,15 @@ end;
 $$;
 revoke all on function public.runtut_crm_accounts(uuid,text,jsonb) from public, anon;
 grant execute on function public.runtut_crm_accounts(uuid,text,jsonb) to authenticated;
+
+-- Menu Monitoring CRM di Ruang Kerja. Setelan awal tiap tim mengikuti akses CRM-nya.
+create or replace function runtut_private.team_menus() returns text[] language sql immutable set search_path='' as $$
+  select array['task','monitor','event','campaign','pipeline','ucc','content','contribution','approvals','plan','visits','crm','leads'];
+$$;
+update runtut_private.teams set levels=levels||jsonb_build_object('monitor',coalesce(levels->>'crm','edit'));
+do $patch$
+declare definition text := pg_get_functiondef('runtut_private.rbac_allowed(uuid,text)'::regprocedure); before constant text := $a$array['task','event',$a$;
+begin
+  if (length(definition)-length(replace(definition,before,'')))/length(before)<>1 then raise exception 'rbac_allowed berubah dari yang diharapkan'; end if;
+  execute replace(definition,before,$a$array['task','monitor','event',$a$);
+end $patch$;
