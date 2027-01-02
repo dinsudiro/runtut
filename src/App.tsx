@@ -35,6 +35,7 @@ function useTheme() {
 function AuthScreen({ client }: { client: SupabaseClient }) {
   const { dark, toggle } = useTheme();
   const ThemeIcon = dark ? Sun : Moon;
+  const themeLabel = dark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap';
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
@@ -97,14 +98,14 @@ function AuthScreen({ client }: { client: SupabaseClient }) {
     <>
       {session ? (
         <div className="runtut-session">
-          <VisitDirectory key={session.user.id} client={client} userId={session.user.id} account={
+          <VisitDirectory key={session.user.id} client={client} userId={session.user.id} themeToggle={
+            <button type="button" className="runtut-theme-toggle" aria-label={themeLabel} title={themeLabel} onClick={toggle}>
+              <ThemeIcon size={18} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          } account={
             <footer className="runtut-sidebar-account">
               <strong>{session.user.user_metadata?.full_name || session.user.email}</strong>
               <div className="rt-actions">
-                <Button variant="ghost" size="sm" type="button" onClick={toggle}>
-                  <ThemeIcon size={16} strokeWidth={1.75} aria-hidden="true" />
-                  {dark ? 'Mode terang' : 'Mode gelap'}
-                </Button>
                 <Button variant="secondary" size="sm" type="button" onClick={signOut} loading={pending} disabled={pending}>Keluar</Button>
               </div>
             </footer>

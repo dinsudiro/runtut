@@ -542,7 +542,7 @@ function submenu<T extends string>(items: readonly (readonly [T, string])[], act
 }
 
 
-export default function VisitDirectory({ client, userId, account }: { client: SupabaseClient; userId: string; account: ReactNode }) {
+export default function VisitDirectory({ client, userId, account, themeToggle }: { client: SupabaseClient; userId: string; account: ReactNode; themeToggle: ReactNode }) {
   const [page, setPage] = useState<WorkspacePage>('visits');
   const [menuOpen, setMenuOpen] = useState(false);
   const [rail, setRail] = useState(false);
@@ -677,6 +677,7 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
         }}>
         <Menu size={16} strokeWidth={1.75} aria-hidden="true" />
       </button>
+      {themeToggle}
       <h1 id="runtut-page-title">{title}</h1>
     </header>
     {children[active].length > 1 && <nav className="runtut-tabs runtut-tabs-mobile" aria-label="Submenu">
