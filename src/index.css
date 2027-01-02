@@ -163,6 +163,23 @@ body:has(dialog[open]) { overflow:hidden; }
 .runtut-bottom-nav button { display:grid; justify-items:center; align-content:center; gap:3px; flex:1 1 0; min-width:0; min-height:52px; border-radius:8px; color:var(--muted); font-size:12px; line-height:16px; font-weight:500; }
 .runtut-bottom-nav button[aria-current] { background:var(--primary-soft); color:var(--link); font-weight:600; }
 
+/* Cari, filter, dan urutkan di atas daftar */
+.list-tools { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+.list-tools-search { flex:1 1 180px; min-width:0; }
+.list-tools-search .rt-input { width:100%; }
+.list-tools-label { display:inline-flex; align-items:center; gap:8px; }
+.list-tools-panel { display:none; flex:1 0 100%; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:12px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.list-tools[data-open] .list-tools-panel { display:grid; }
+.list-tools-panel .rt-input { width:100%; }
+.list-tools-sort { display:flex; align-items:end; gap:8px; grid-column:1/-1; }
+.list-tools-sort .rt-label { flex:1 1 auto; }
+@media (min-width:880px) {
+  .list-tools-toggle { display:none !important; }
+  .list-tools .list-tools-panel { display:flex; flex:0 1 auto; flex-wrap:wrap; padding:0; border:0; background:none; }
+}
+.rt-sort-head { display:inline-flex; align-items:center; gap:4px; min-height:24px; font:inherit; color:inherit; }
+.rt-sort-head:hover, th[aria-sort] .rt-sort-head { color:var(--link); }
+
 /* Badge merah: hal yang perlu ditindaklanjuti */
 .runtut-action-badge { position:relative; display:inline-grid; place-items:center; flex:none; min-width:20px; height:20px; margin-inline-start:6px; padding-inline:6px; border-radius:999px; background:var(--danger); color:var(--surface); font-size:12px; line-height:1; font-weight:650; font-variant-numeric:tabular-nums; }
 .runtut-menu .runtut-action-badge { margin-inline-start:auto; }

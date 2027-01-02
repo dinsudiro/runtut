@@ -1,4 +1,5 @@
 import RowName from './components/RowName';
+import ListTools, { SortHead, useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { dateBases, type DateBasis } from './dateBasis';
@@ -153,6 +154,9 @@ function Detail({ client, workspace, row, userId, canManage, readOnly = false, m
   </section>;
 }
 
+// Capaian dibandingkan sebagai persentase dari targetnya supaya satuan yang berbeda tetap bisa diurutkan.
+const reached = (actual: number | null | undefined, target: number | null | undefined) => actual == null || !target ? null : actual / target;
+
 export default function WorkspacePlan(props: Scope & { kind: PlanKind; defaultUnit?: string | null }) {
   const { client, workspace, canManage, kind } = props;
   const [manage, setManage] = useState(false);
@@ -171,6 +175,8 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind; defaultUn
     return () => media.removeEventListener('change', update);
   }, []);
   const [layout, setLayout] = useState<'list' | 'board'>('list');
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('');
   const [attention, setAttention] = useState(false);
   const [rows, setRows] = useState<Target[] | null>(null);
   const [selected, setSelected] = useState<Target | null>(null);
@@ -258,7 +264,13 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind; defaultUn
   const pending = rows?.filter(row => isActive(row) && currentStatus(row, simrs[row.key]) !== 'Tercapai') ?? [];
   const group = rows?.filter(row => row.kind === kind) ?? [];
   const groupPending = pending.filter(row => row.kind === kind);
-  const shown = attention ? groupPending : group;
+  const term = query.trim().toLowerCase();
+  const statuses = [...new Set(group.map(row => currentStatus(row, simrs[row.key])))].sort();
+  const sorting = useSort<Target>([{ id: 'title', label: 'Nama target', value: row => row.title }, { id: 'status', label: 'Status', value: row => currentStatus(row, simrs[row.key]) }, { id: 'pic', label: 'PIC', value: row => rowOwner(row).replace('—', '') },
+    { id: 'volume', label: kind === 'service' ? 'Capaian volume' : 'Capaian', value: row => reached(rowMetrics(row)[0], row.volume), desc: true },
+    ...(kind === 'kpi' ? [] : [{ id: 'finance', label: kind === 'service' ? 'Revenue' : 'Biaya', value: (row: Target) => rowMetrics(row)[1], desc: true }])], 'Nama A ke Z');
+  const shown = sorting.sort((attention ? groupPending : group).filter(row => (!status || currentStatus(row, simrs[row.key]) === status)
+    && (!term || [row.title, row.unit, row.payer, rowOwner(row)].some(text => text?.toLowerCase().includes(term)))));
   const activeCount = group.filter(isActive).length;
   const view = workspaceTargetKinds.find(([value]) => value === kind)?.[1];
   function focusDetail() {
@@ -409,6 +421,10 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind; defaultUn
       <Button variant="secondary" size="sm" aria-pressed={attention}
         onClick={() => { setAttention(!attention); setSelected(null); }}>Perlu tindak lanjut ({groupPending.length})</Button>
     </div>
+    {!!group.length && <ListTools active={Number(Boolean(status))} sorting={sorting} search={<label className="rt-label">Cari target<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, unit, penjamin, atau PIC" onChange={event => { setQuery(event.target.value); setSelected(null); }} /></label>}>
+      <label className="rt-label">Status<select className="rt-input" value={status} onChange={event => { setStatus(event.target.value); setSelected(null); }}>
+        <option value="">Semua status</option>{status && !statuses.some(name => name === status) && <option>{status}</option>}{statuses.map(name => <option key={name}>{name}</option>)}</select></label>
+    </ListTools>}
     <div className="plan-results-head">
       <div>{rows && <p>{shown.length} ditampilkan · {activeCount} aktif{canManage ? ' · ' + (group.length - activeCount) + ' usulan' : ''}</p>}</div>
       {kind === 'service' && <Button variant="ghost" size="sm" onClick={() => reloadSimrs(n => n + 1)}>Muat ulang aktual SIMRS</Button>}
@@ -416,7 +432,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind; defaultUn
     {kind === 'service' && simrsError && <p role="alert" className="rt-notice" data-tone="danger">Aktual SIMRS gagal dimuat.</p>}
     {error ? <Card><CardContent className="plan-empty"><p role="alert" className="rt-notice" data-tone="danger">{error}</p><Button variant="secondary" onClick={() => setRefresh(n => n + 1)}>Coba lagi</Button></CardContent></Card>
       : !rows ? <Card><CardContent className="plan-empty"><LoadingRows label="Memuat target…" /></CardContent></Card>
-      : !shown.length ? <Card><CardContent className="plan-empty"><p>{attention ? 'Belum ada target yang perlu ditindaklanjuti pada pilihan ini.' : 'Belum ada target untuk periode dan unit ini.'}</p></CardContent></Card> : null}
+      : !shown.length ? <Card><CardContent className="plan-empty"><p>{term || status ? 'Tidak ada target yang cocok.' : attention ? 'Belum ada target yang perlu ditindaklanjuti pada pilihan ini.' : 'Belum ada target untuk periode dan unit ini.'}</p></CardContent></Card> : null}
     {!!shown.length && (layout === 'board' ? <div className="plan-board">
       {lanes.map(lane => <section key={lane.title} className="plan-lane" aria-label={lane.title}>
         <h4><Badge size="md" dot tone={lane.title === 'Tercapai' ? 'success' : lane.title === 'Dalam pencapaian' ? 'info' : lane.title === 'Usulan' ? 'neutral' : 'warning'}>{lane.title}</Badge> <span>{nf.format(lane.items.length)}</span></h4>
@@ -425,9 +441,9 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind; defaultUn
     </div> : wide ? <div className="plan-table-wrap" role="region" tabIndex={0} aria-label="Daftar target">
         <table className="plan-table">
           <caption className="sr-only">{view}</caption>
-          <thead><tr><th scope="col">Target</th><th scope="col">Status</th><th scope="col">PIC</th>
-            <th scope="col">{kind === 'service' ? 'Volume' : 'Capaian'}</th>
-            {kind !== 'kpi' && <th scope="col">{kind === 'service' ? 'Revenue' : 'Biaya'}</th>}
+          <thead><tr><SortHead sorting={sorting} id="title">Target</SortHead><SortHead sorting={sorting} id="status">Status</SortHead><SortHead sorting={sorting} id="pic">PIC</SortHead>
+            <SortHead sorting={sorting} id="volume">{kind === 'service' ? 'Volume' : 'Capaian'}</SortHead>
+            {kind !== 'kpi' && <SortHead sorting={sorting} id="finance">{kind === 'service' ? 'Revenue' : 'Biaya'}</SortHead>}
             <th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead>
           {shown.map(row => {
             const open = selected?.key === row.key;

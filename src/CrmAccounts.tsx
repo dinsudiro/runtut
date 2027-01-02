@@ -1,6 +1,7 @@
 import { CalendarClock, TrendingDown, UserX } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import ListTools, { useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import { Badge, type BadgeTone } from './components/affectui/badge-clean';
 import { Button } from './components/affectui/button-clean';
@@ -93,12 +94,19 @@ const filters = [['action', 'Perlu tindakan'], ['A', 'Kelas A'], ['B', 'Kelas B'
 export function PriorityAccounts({ state, selected, onSelect }: { state: CrmAccountsState; selected: string | null; onSelect: (account: string) => void }) {
   const { data, failed, reload } = state;
   const [filter, setFilter] = useState<typeof filters[number][0]>('action');
+  const [query, setQuery] = useState('');
+  const [pic, setPic] = useState('');
+  const sorting = useSort<Account>([{ id: 'name', label: 'Nama', value: row => row.name }, { id: 'revenue', label: 'Pendapatan 12 bulan', value: row => row.revenue, desc: true },
+    { id: 'pic', label: 'PIC', value: row => row.pic_name }, { id: 'last', label: 'Kontak terakhir', value: row => row.last_contact }, { id: 'next', label: 'Kontak berikutnya', value: row => row.due_on }], filter === 'action' ? 'Paling mendesak' : 'Pendapatan terbesar');
   if (!data) return failed ? <p role="alert" className="rt-notice" data-tone="danger">Kelas penjamin gagal dimuat. <Button variant="secondary" onClick={reload}>Coba lagi</Button></p>
     : <LoadingRows label="Memuat kelas penjamin…" />;
-  const pick = (key: typeof filter) => data.items.filter(item => key === 'action' ? needsAction(item) : item.class === key);
+  const term = query.trim().toLowerCase();
+  const pics = [...new Set(data.items.filter(item => item.class && item.class !== 'none').map(item => item.pic_name ?? ''))].sort();
+  const scope = data.items.filter(item => (!pic || (item.pic_name ?? 'none') === pic) && (!term || [item.name, item.type].some(text => text?.toLowerCase().includes(term))));
+  const pick = (key: typeof filter, from = scope) => from.filter(item => key === 'action' ? needsAction(item) : item.class === key);
   // Pendapatan yang turun didahulukan, sisanya tetap urut pendapatan.
-  const rows = pick(filter).sort((a, b) => filter === 'action' ? Number(alerting(b)) - Number(alerting(a)) : 0);
-  const top = pick('A');
+  const rows = sorting.sort(pick(filter).sort((a, b) => filter === 'action' ? Number(alerting(b)) - Number(alerting(a)) : 0));
+  const top = pick('A', data.items);
   const month = data.items.find(item => item.month_on)?.month_on;
   const share = top.reduce((sum, item) => sum + (item.share ?? 0), 0);
   return <div className="space-y-3">
@@ -106,7 +114,11 @@ export function PriorityAccounts({ state, selected, onSelect }: { state: CrmAcco
     {top.length > 0 && <p className="text-sm text-muted">{top.length} penjamin kelas A menyumbang {percent.format(share)}% pendapatan penjamin dalam 12 bulan terakhir, di luar pasien bayar sendiri.{month && ` Data lengkap sampai ${showMonth(month)}, menurut tanggal keluar.`}</p>}
     <div className="work-stages" role="group" aria-label="Saring penjamin">{filters.map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
       <span>{label}</span><strong>{pick(key).length}</strong></button>)}</div>
-    {rows.length === 0 ? <p className="rt-empty">{filter === 'action' ? 'Semua penjamin kelas A dan B sudah dihubungi sesuai jadwal.' : 'Belum ada penjamin di kelas ini.'}</p>
+    <ListTools active={Number(Boolean(pic))} sorting={sorting} search={<label className="rt-label">Cari penjamin<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama atau tipe" onChange={event => setQuery(event.target.value)} /></label>}>
+      {pics.length > 1 && <label className="rt-label">PIC<select className="rt-input" value={pic} onChange={event => setPic(event.target.value)}>
+        <option value="">Semua PIC</option>{pics.map(name => <option key={name} value={name || 'none'}>{name || 'Belum ada PIC'}</option>)}</select></label>}
+    </ListTools>
+    {rows.length === 0 ? <p className="rt-empty">{term || pic ? 'Tidak ada penjamin yang cocok.' : filter === 'action' ? 'Semua penjamin kelas A dan B sudah dihubungi sesuai jadwal.' : 'Belum ada penjamin di kelas ini.'}</p>
       : <ul className="crm-portfolio divide-y rounded-lg border border-line divide-line bg-surface">{rows.map(item => <li key={item.account}>
         <button type="button" className="crm-portfolio-row w-full break-words px-3 py-3 text-left hover:bg-subtle" aria-current={selected === item.account ? 'true' : undefined} onClick={() => onSelect(item.account)}>
           <span className="crm-account-head"><span className="crm-payer-name font-semibold text-link">{item.name}</span><ClassBadge value={item.class} /></span>

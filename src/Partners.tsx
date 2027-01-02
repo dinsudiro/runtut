@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AccountStatus, ClassBadge, useCrmAccounts } from './CrmAccounts';
 import PartnerCrm from './PartnerCrm';
 import PartnerGaps from './PartnerGaps';
+import ListTools, { SortHead, useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import RowName from './components/RowName';
 import { Badge } from './components/affectui/badge-clean';
@@ -33,6 +34,11 @@ export default function Partners({ client, workspace, initial = null, readOnly =
   const [openId, setOpenId] = useState<string | null>(null);
   const [mode, setMode] = useState<'detail' | 'edit' | 'delete'>('detail');
   const [query, setQuery] = useState('');
+  const [pic, setPic] = useState('');
+  const [grade, setGrade] = useState('');
+  const classOf = (item: Partner) => accounts.data?.items.find(row => row.account === item.id)?.class;
+  const sorting = useSort<Partner>([{ id: 'name', label: 'Nama mitra', value: row => row.name }, { id: 'class', label: 'Kelas', value: row => classOf(row) }, { id: 'pic', label: 'PIC', value: row => row.pic_name },
+    { id: 'visits', label: 'Kunjungan', value: row => row.visits, desc: true }, { id: 'revenue', label: 'Pendapatan', value: row => row.revenue, desc: true }], 'Nama A ke Z');
   const [picked, setPicked] = useState<string[]>([]);
   const [target, setTarget] = useState('');
   // Dibuka langsung ke satu mitra dari Pipeline atau halaman penjamin.
@@ -48,8 +54,9 @@ export default function Partners({ client, workspace, initial = null, readOnly =
   const unknown = data.unknown ?? [];
   const chosen = picked.filter(key => unknown.some(item => item.key === key));
   const term = query.trim().toLowerCase();
-  const rows = data.items.filter(item => !term || [item.name, item.partner_type, item.pic_name, ...item.groups.map(group => group.name)]
-    .some(text => text?.toLowerCase().includes(term)));
+  const pics = [...new Set(data.items.map(item => item.pic_name ?? ''))].sort();
+  const rows = sorting.sort(data.items.filter(item => (!pic || (item.pic_name ?? 'none') === pic) && (!grade || (classOf(item) ?? '-') === grade) && (!term || [item.name, item.partner_type, item.pic_name, ...item.groups.map(group => group.name)]
+    .some(text => text?.toLowerCase().includes(term)))));
   const selected = data.items.find(item => item.id === openId);
   function show(id: string | null, next: typeof mode) { clear(); setOpenId(id); setMode(next); editor.show(); }
   function close(saved = false) { setOpenId(null); setMode('detail'); editor.close(saved); }
@@ -144,13 +151,18 @@ export default function Partners({ client, workspace, initial = null, readOnly =
             <Button type="button" variant="ghost" disabled={busy} onClick={() => { clear(); setMode('delete'); }}>Hapus</Button></>}
             <Button type="button" variant="ghost" disabled={busy} onClick={() => { clear(); close(); }}>Tutup</Button></div>}
       </section>}
-      {data.items.length > 0 && <label className="rt-label">Cari mitra<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, tipe, PIC, atau nama Group" onChange={event => setQuery(event.target.value)} /></label>}
+      {data.items.length > 0 && <ListTools active={Number(Boolean(pic)) + Number(Boolean(grade))} sorting={sorting} search={<label className="rt-label">Cari mitra<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, tipe, PIC, atau nama Group" onChange={event => setQuery(event.target.value)} /></label>}>
+        <label className="rt-label">PIC<select className="rt-input" value={pic} onChange={event => setPic(event.target.value)}>
+          <option value="">Semua PIC</option>{pics.map(name => <option key={name} value={name || 'none'}>{name || 'Ikut PIC penjamin'}</option>)}</select></label>
+        <label className="rt-label">Kelas<select className="rt-input" value={grade} onChange={event => setGrade(event.target.value)}>
+          <option value="">Semua kelas</option>{['A', 'B', 'C'].map(name => <option key={name}>{name}</option>)}<option value="-">Belum ada kelas</option></select></label>
+      </ListTools>}
       {rows.length === 0 ? <p className="rt-empty">{data.items.length ? 'Tidak ada mitra yang cocok.' : manager ? 'Belum ada mitra. Tambah sendiri, atau ambil dari nama Group di tab Belum dikenali.' : 'Belum ada mitra yang dikelola.'}</p>
         : <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Daftar mitra"><table className="rt-table">
-          <thead><tr><th scope="col">Mitra</th><th scope="col">PIC</th><th scope="col">Penjamin</th><th scope="col" className="rt-num">Kunjungan</th><th scope="col" className="rt-num">Pendapatan</th></tr></thead>
+          <thead><tr><SortHead sorting={sorting} id="name">Mitra</SortHead><SortHead sorting={sorting} id="pic">PIC</SortHead><th scope="col">Penjamin</th><SortHead sorting={sorting} id="visits" className="rt-num">Kunjungan</SortHead><SortHead sorting={sorting} id="revenue" className="rt-num">Pendapatan</SortHead></tr></thead>
           <tbody>{rows.map(row => <tr key={row.id} data-selected={row.id === openId || undefined}>
             <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.name}</RowName></button>{row.partner_type && <small>{row.partner_type}</small>}
-              <ClassBadge value={accounts.data?.items.find(item => item.account === row.id)?.class} /></th>
+              <ClassBadge value={classOf(row)} /></th>
             <td data-label="PIC">{row.pic_name ?? <Badge size="md" tone="neutral">Ikut PIC penjamin</Badge>}</td>
             <td data-label="Penjamin">{row.payers.length ? row.payers.slice(0, 2).map(payer => payer.name).join(', ') + (row.payers.length > 2 ? ` +${row.payers.length - 2}` : '') : '—'}</td>
             <td className="rt-num" data-label="Kunjungan">{count.format(row.visits)}</td><td className="rt-num" data-label="Pendapatan">{currency.format(row.revenue)}</td></tr>)}</tbody></table></div>}

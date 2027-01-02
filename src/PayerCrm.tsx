@@ -1,6 +1,7 @@
 import { CalendarClock, FileText } from 'lucide-react';
 import { Badge, type BadgeTone } from './components/affectui/badge-clean';
-import { AccountStatus, PriorityAccounts, useCrmAccounts, type CrmAccountsState } from './CrmAccounts';
+import { AccountStatus, ClassBadge, PriorityAccounts, useCrmAccounts, type CrmAccountsState } from './CrmAccounts';
+import ListTools, { useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -37,7 +38,9 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
   const accounts = useCrmAccounts(client, workspace, 'payer');
   const [view, setView] = useState<'priority' | 'all'>('priority');
   const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
+  const [type, setType] = useState('');
+  const [pic, setPic] = useState('');
+  const [grade, setGrade] = useState('');
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<PortfolioRow[] | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -48,14 +51,24 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
     void (async () => {
       try {
         const response = await client.rpc('hospitalops_payer_crm', {
-          w: workspace, action: 'list', input: { query: search, offset: page * pageSize },
+          w: workspace, action: 'list', input: { all: true },
         }).returns<PortfolioRow[]>().abortSignal(abort.signal);
         if (response.error || !response.data) throw response.error;
         if (!abort.signal.aborted) setRows(response.data);
       } catch { if (!abort.signal.aborted) setError(true); }
     })();
     return () => abort.abort();
-  }, [client, workspace, search, page, attempt]);
+  }, [client, workspace, attempt]);
+  const classes = new Map(accounts.data?.items.map(item => [item.account, item.class]));
+  const classOf = (row: PortfolioRow) => { const value = classes.get(row.payer_key); return value === 'none' ? null : value; };
+  const sorting = useSort<PortfolioRow>([{ id: 'name', label: 'Nama', value: row => row.payer_name }, { id: 'class', label: 'Kelas', value: classOf },
+    { id: 'total', label: 'Total kontribusi', value: row => row.total_contribution, desc: true }, { id: 'pic', label: 'PIC', value: row => row.pic_name },
+    { id: 'due', label: 'Follow-up terdekat', value: row => row.due_on }, { id: 'contract', label: 'Kontrak berakhir', value: row => row.ends_on }], 'Nama A ke Z');
+  const types = [...new Set(rows?.map(row => row.payer_type))].sort();
+  const pics = [...new Set(rows?.map(row => row.pic_name ?? ''))].sort();
+  const term = query.trim().toLowerCase();
+  const matches = sorting.sort((rows ?? []).filter(row => (!type || row.payer_type === type) && (!pic || (row.pic_name ?? 'none') === pic) && (!grade || (classOf(row) ?? '-') === grade)
+    && (!term || row.payer_name.toLowerCase().includes(term) || row.payer_type.toLowerCase().includes(term))));
 
   return <div className={selected ? 'crm-split' : undefined}>
     <section className={'min-w-0 space-y-3' + (selected ? ' crm-portfolio-inactive' : '')} aria-label="Portofolio Penjamin">
@@ -64,21 +77,24 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
         <button type="button" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>{label}</button>)}
     </nav>
     {view === 'priority' ? <PriorityAccounts state={accounts} selected={selected} onSelect={onSelect} /> : <>
-    <form className="flex flex-wrap gap-2" onSubmit={(event) => {
-      event.preventDefault(); setPage(0); setSearch(query.trim()); setAttempt((value) => value + 1);
-    }}>
-      <input className="rt-input min-w-0 flex-1" type="search" value={query} maxLength={160}
-        aria-label="Cari nama atau tipe penjamin" placeholder="Cari nama atau tipe penjamin"
-        onChange={(event) => setQuery(event.target.value)} />
-      <Button variant="secondary" type="submit">Cari</Button>
-    </form>
+    <ListTools active={Number(Boolean(type)) + Number(Boolean(pic)) + Number(Boolean(grade))} sorting={{ ...sorting, choose: id => { setPage(0); sorting.choose(id); } }}
+      search={<label className="rt-label">Cari penjamin<input className="rt-input" type="search" value={query} maxLength={160} placeholder="Nama atau tipe"
+        onChange={event => { setPage(0); setQuery(event.target.value); }} /></label>}>
+      <label className="rt-label">Tipe<select className="rt-input" value={type} onChange={event => { setPage(0); setType(event.target.value); }}>
+        <option value="">Semua tipe</option>{types.map(name => <option key={name}>{name}</option>)}</select></label>
+      <label className="rt-label">PIC<select className="rt-input" value={pic} onChange={event => { setPage(0); setPic(event.target.value); }}>
+        <option value="">Semua PIC</option>{pics.map(name => <option key={name} value={name || 'none'}>{name || 'Belum ada PIC'}</option>)}</select></label>
+      <label className="rt-label">Kelas<select className="rt-input" value={grade} onChange={event => { setPage(0); setGrade(event.target.value); }}>
+        <option value="">Semua kelas</option>{['A', 'B', 'C'].map(name => <option key={name}>{name}</option>)}<option value="-">Tanpa kelas</option></select></label>
+    </ListTools>
     {error && <Button variant="secondary" type="button" onClick={() => setAttempt((value) => value + 1)}>Gagal memuat. Coba lagi</Button>}
     {!rows && !error && <LoadingRows label="Memuat portofolio…" />}
-    {rows?.length === 0 && <p className="text-sm">Belum ada penjamin yang cocok di portofolio ini.</p>}
-    {rows && rows.length > 0 && <ul className="crm-portfolio divide-y rounded-lg border border-line divide-line bg-surface">
-      {rows.slice(0, pageSize).map((row) => <li key={row.payer_key}>
+    {rows && matches.length === 0 && <p className="text-sm">Belum ada penjamin yang cocok di portofolio ini.</p>}
+    {rows && <p className="text-sm text-muted" role="status">{matches.length} penjamin</p>}
+    {matches.length > 0 && <ul className="crm-portfolio divide-y rounded-lg border border-line divide-line bg-surface">
+      {matches.slice(page * pageSize, (page + 1) * pageSize).map((row) => <li key={row.payer_key}>
         <button className="crm-portfolio-row w-full break-words px-3 py-3 text-left hover:bg-subtle" aria-current={selected === row.payer_key ? 'true' : undefined} onClick={() => onSelect(row.payer_key)}>
-          <span className="crm-payer-name block font-semibold text-link">{row.payer_name}</span>
+          <span className="crm-account-head"><span className="crm-payer-name font-semibold text-link">{row.payer_name}</span><ClassBadge value={classOf(row)} /></span>
           <span className="crm-payer-meta block text-sm">{row.payer_type} · {row.pic_name ?? 'PIC belum ditetapkan'}</span>
           {row.total_contribution != null && <span className="crm-contribution block text-sm font-medium">
             Total kontribusi {currency.format(row.total_contribution)}
@@ -88,9 +104,9 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
         </button>
       </li>)}
     </ul>}
-    {(page > 0 || (rows?.length ?? 0) > pageSize) && <nav className="flex gap-2" aria-label="Halaman portofolio">
+    {matches.length > pageSize && <nav className="flex gap-2" aria-label="Halaman portofolio">
       <Button variant="secondary" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
-      <Button variant="secondary" type="button" disabled={(rows?.length ?? 0) <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</Button>
+      <Button variant="secondary" type="button" disabled={(page + 1) * pageSize >= matches.length} onClick={() => setPage(page + 1)}>Berikutnya</Button>
     </nav>}
     </>}
     </section>

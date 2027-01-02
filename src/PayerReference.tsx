@@ -1,5 +1,6 @@
 import ReferenceTable from './components/ReferenceTable';
 import { useReferenceEditor } from './components/useReferenceEditor';
+import ListTools, { useSort } from './components/ListTools';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -32,6 +33,8 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
+  const [typeFilter, setTypeFilter] = useState('');
+  const [picFilter, setPicFilter] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState(false);
@@ -57,14 +60,21 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     let query = client.from(config.table)
       .select(`payer_key:${config.key},payer_name:${config.name},payer_type:${config.value}`).eq('workspace_id', workspace);
     if (needle) query = query.ilike(config.key, '%' + needle + '%');
+    // Penjamin diambil semua supaya filter dan urutannya berlaku untuk seluruh daftar.
+    const all = kind === 'payer';
     void (async () => {
       try {
-        const { data, error } = await query.order(config.key)
-          .range(page * pageSize, (page + 1) * pageSize)
-          .returns<Reference[]>().abortSignal(abort.signal);
-        if (abort.signal.aborted) return;
-        setRows(data ?? []);
-        setListError(Boolean(error));
+        const found: Reference[] = [];
+        for (let start = all ? 0 : page * pageSize; !abort.signal.aborted; start += 500) {
+          const { data, error } = await query.order(config.key)
+            .range(start, all ? start + 499 : start + pageSize)
+            .returns<Reference[]>().abortSignal(abort.signal);
+          if (abort.signal.aborted) return;
+          if (error || !data) { setListError(true); return; }
+          found.push(...data);
+          if (!all || data.length < 500) break;
+        }
+        setRows(found);
       } catch {
         if (!abort.signal.aborted) setListError(true);
       } finally {
@@ -72,7 +82,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
       }
     })();
     return () => abort.abort();
-  }, [client, workspace, search, page, refresh, config]);
+  }, [client, workspace, search, kind === 'payer' ? 0 : page, refresh, config, kind]);
 
   useEffect(() => {
     if (kind !== 'payer') return;
@@ -159,12 +169,24 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     }
   }
 
+  function picOf(item: Reference) {
+    const own = ownPics.get(item.payer_key);
+    return (own ?? picByType?.get(typeKey(String(item.payer_type ?? ''))))?.pic_name ?? null;
+  }
   function picName(item: Reference) {
     const own = ownPics.get(item.payer_key);
     return own ? `${own.pic_name ?? 'Belum ditetapkan'} (khusus)` : picByType?.get(typeKey(String(item.payer_type ?? '')))?.pic_name ?? 'Belum ditetapkan';
   }
 
   const [importOpen, setImportOpen] = useState(false);
+  const payers = kind === 'payer';
+  const sorting = useSort<Reference>([{ id: 'name', label: 'Nama', value: item => item.payer_name }, { id: '0', label: config.classification, value: item => item.payer_type },
+    { id: '1', label: 'PIC Utama', value: item => picOf(item) }], 'Nama A ke Z');
+  const types = [...new Set(rows.map(item => String(item.payer_type ?? '')))].filter(Boolean).sort();
+  const pics = [...new Set(rows.map(item => picOf(item) ?? ''))].sort();
+  const matches = payers ? sorting.sort(rows.filter(item => (!typeFilter || item.payer_type === typeFilter) && (!picFilter || (picOf(item) ?? 'none') === picFilter))) : rows;
+  const visible = payers ? matches.slice(page * pageSize, (page + 1) * pageSize) : rows.slice(0, pageSize);
+  const more = payers ? matches.length > (page + 1) * pageSize : rows.length > pageSize;
 
   return <section className="space-y-5" aria-label="Setup Referensi">
     <div className="rt-toolbar justify-between">
@@ -225,22 +247,28 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
       {saveError && <p role="alert" className="rt-notice" data-tone="danger">{saveError}</p>}
     </form>}
 
+    {payers && rows.length > 0 && <ListTools active={Number(Boolean(typeFilter)) + Number(Boolean(picFilter))} sorting={{ ...sorting, choose: id => { setPage(0); sorting.choose(id); } }}>
+      <label className="rt-label">Tipe<select className="rt-input" value={typeFilter} onChange={event => { setPage(0); setTypeFilter(event.target.value); }}>
+        <option value="">Semua tipe</option>{typeFilter && !types.includes(typeFilter) && <option>{typeFilter}</option>}{types.map(item => <option key={item}>{item}</option>)}</select></label>
+      <label className="rt-label">PIC<select className="rt-input" value={picFilter} onChange={event => { setPage(0); setPicFilter(event.target.value); }}>
+        <option value="">Semua PIC</option>{pics.map(item => <option key={item} value={item || 'none'}>{item || 'Belum ditetapkan'}</option>)}</select></label>
+    </ListTools>}
     {loading && <LoadingRows label="Memuat referensi…" />}
     {listError && <div role="alert"><p>Referensi gagal dimuat.</p>
       <Button variant="secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Coba lagi</Button></div>}
-    {!loading && !listError && rows.length === 0 && <p>Tidak ada referensi {config.label}.</p>}
-    {rows.length > 0 && <ReferenceTable columns={[config.classification, ...(kind === 'payer' ? ['PIC Utama'] : [])]}
-      rows={rows.slice(0, pageSize).map(item => ({
+    {!loading && !listError && matches.length === 0 && <p>Tidak ada referensi {config.label}.</p>}
+    {visible.length > 0 && <ReferenceTable sorting={payers ? sorting : undefined} columns={[config.classification, ...(kind === 'payer' ? ['PIC Utama'] : [])]}
+      rows={visible.map(item => ({
         id: item.payer_key, name: item.payer_name,
         values: [kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan',
           ...(kind === 'payer' ? [picName(item)] : [])],
         action: <Button variant="secondary" type="button" disabled={saving} aria-label={'Ubah ' + item.payer_name}
           onClick={() => { setEditing(item); editor.show(); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setPicScope('payer'); setMessage(''); setSaveError(''); }}>Ubah</Button>,
       }))} />}
-    {(page > 0 || rows.length > pageSize) && <nav className="rt-pager" aria-label="Halaman referensi">
+    {(page > 0 || more) && <nav className="rt-pager" aria-label="Halaman referensi">
       <Button variant="secondary" type="button" disabled={loading || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
       <span className="text-sm">Halaman {page + 1}</span>
-      <Button variant="secondary" type="button" disabled={loading || rows.length <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</Button>
+      <Button variant="secondary" type="button" disabled={loading || !more} onClick={() => setPage(page + 1)}>Berikutnya</Button>
     </nav>}
   </section>;
 }
