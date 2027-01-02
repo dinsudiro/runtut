@@ -1,28 +1,28 @@
 .work-actions { justify-content:space-between; }
 .work-form { display:grid; gap:12px; }
-.work-form h2, .work-detail-head h2 { font-size:16px; line-height:24px; font-weight:600; overflow-wrap:anywhere; }
+.work-form h2, .work-detail-head h2 { font-size:15px; line-height:20px; font-weight:600; overflow-wrap:anywhere; }
 .work-detail-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
 .work-detail-head > :first-child { min-width:0; }
 .work-detail-head > :last-child { flex:none; }
 .work-link { color:var(--link); font-weight:600; text-align:start; text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
-.work-check { display:flex; align-items:center; gap:8px; min-height:40px; font-size:13px; font-weight:550; }
+.work-check { display:flex; align-items:center; gap:8px; min-height:36px; font-size:13px; font-weight:550; }
 .work-nowrap { white-space:nowrap; }
 .work-status { min-width:136px; }
 .rt-table small.work-late { color:var(--danger); font-weight:550; }
 .work-switch { display:inline-flex; padding:3px; border-radius:10px; background:var(--subtle); box-shadow:inset 0 0 0 1px var(--line); }
-.work-switch button { min-height:34px; padding:6px 14px; border-radius:8px; color:var(--muted); font-size:13px; font-weight:550; }
+.work-switch button { min-height:30px; padding:5px 12px; border-radius:8px; color:var(--muted); font-size:13px; font-weight:550; }
 .work-switch button[aria-pressed=true] { background:var(--surface); color:var(--link); box-shadow:0 0 0 1px var(--line); }
-.work-stages { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.work-stages button { display:grid; gap:2px; min-height:60px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); text-align:start; }
+.work-stages { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.work-stages button { display:grid; align-content:space-between; gap:2px; min-width:0; padding:7px 8px; border:1px solid var(--line); border-radius:10px; background:var(--surface); text-align:start; }
 .work-stages button:hover { background:var(--subtle); }
 .work-stages button[aria-pressed=true] { border-color:var(--link); background:var(--primary-soft); }
-.work-stages span { color:var(--muted); font-size:12px; line-height:16px; font-weight:550; }
-.work-stages strong { font-size:20px; line-height:26px; font-weight:650; font-variant-numeric:tabular-nums; }
+.work-stages span { color:var(--muted); font-size:12px; line-height:15px; font-weight:550; overflow-wrap:break-word; }
+.work-stages strong { font-size:16px; line-height:20px; font-weight:650; font-variant-numeric:tabular-nums; }
 .work-log { display:grid; gap:12px; }
 .work-log li { padding-inline-start:12px; border-inline-start:2px solid var(--line); overflow-wrap:break-word; }
 .work-calendar { display:grid; gap:16px; }
 .work-calendar-head { display:flex; align-items:center; gap:8px; }
-.work-calendar-head h2 { min-width:0; font-size:16px; font-weight:600; }
+.work-calendar-head h2 { min-width:0; font-size:15px; font-weight:600; }
 .work-calendar-head > :last-child { margin-inline-start:auto; }
 .work-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px; border:1px solid var(--line); border-radius:8px; background:var(--line); overflow:hidden; }
 .work-calendar-weekday { padding:8px 4px; background:var(--subtle); color:var(--muted); font-size:12px; line-height:16px; text-align:center; font-weight:550; }
@@ -49,7 +49,8 @@
   .work-form h2, .work-wide { grid-column:1/-1; }
 }
 @media (min-width:880px) {
-  .work-stages { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .work-stages { gap:8px; }
+  .work-stages button { padding:8px 12px; }
   .work-calendar-day { flex-flow:column nowrap; justify-content:flex-start; min-height:104px; padding:6px; }
   .work-calendar-number { align-self:flex-start; width:24px; margin-inline:0; }
   .work-calendar-chip, .work-calendar-chip[data-tone] { width:100%; height:auto; padding:2px 6px; border-radius:4px; font-size:12px; line-height:16px; white-space:nowrap; text-overflow:ellipsis; background:var(--subtle); color:var(--ink); }
@@ -59,13 +60,13 @@
   .work-calendar-chip[data-tone=danger] { background:var(--danger-soft); color:var(--danger); }
   .work-calendar-more { display:block; padding-inline:6px; color:var(--muted); font-size:12px; line-height:16px; }
 }
-@media (pointer:coarse) { .work-switch button { min-height:40px; } .work-link { min-height:32px; } }
+@media (pointer:coarse) { .work-switch button { min-height:38px; } .work-link { min-height:32px; } }
 /* Enam menu tetap muat di HP kecil. */
 @media (max-width:399px) { .runtut-shell .runtut-bottom-nav button { font-size:11px; letter-spacing:-.01em; } }
 .runtut-update { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; margin:8px; }
 .contribution-total { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px; }
 .contribution-total dt { color:var(--muted); font-size:13px; line-height:18px; }
-.contribution-total dd { margin-top:4px; font-size:26px; line-height:32px; font-weight:650; font-variant-numeric:tabular-nums; }
+.contribution-total dd { margin-top:2px; font-size:20px; line-height:26px; font-weight:650; font-variant-numeric:tabular-nums; }
 .contribution-total dd.contribution-note { margin-top:2px; color:var(--muted); font-size:13px; line-height:18px; font-weight:400; }
 .contribution-total[aria-busy=true] { opacity:.6; }
 @media (min-width:960px) { .contribution-patients td[data-label="Penjamin"], .contribution-patients td[data-label="Tindakan"], .contribution-patients td[data-label="Dasar hitungan"] { min-width:180px; } }

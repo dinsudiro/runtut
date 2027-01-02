@@ -92,7 +92,7 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
     {rows && <p className="text-sm text-muted" role="status">{matches.length} penjamin</p>}
     {matches.length > 0 && <ul className="crm-portfolio divide-y rounded-lg border border-line divide-line bg-surface">
       {matches.slice(page * pageSize, (page + 1) * pageSize).map((row) => <li key={row.payer_key}>
-        <button className="crm-portfolio-row w-full break-words px-3 py-3 text-left hover:bg-subtle" aria-current={selected === row.payer_key ? 'true' : undefined} onClick={() => onSelect(row.payer_key)}>
+        <button className="crm-portfolio-row w-full break-words px-3 py-2 text-left hover:bg-subtle" aria-current={selected === row.payer_key ? 'true' : undefined} onClick={() => onSelect(row.payer_key)}>
           <span className="crm-account-head"><span className="crm-payer-name font-semibold text-link">{row.payer_name}</span><ClassBadge value={classOf(row)} /></span>
           <span className="crm-payer-meta block text-sm">{row.payer_type} · {row.pic_name ?? 'PIC belum ditetapkan'}</span>
           {row.total_contribution != null && <span className="crm-contribution block text-sm font-medium">

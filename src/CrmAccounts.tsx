@@ -120,7 +120,7 @@ export function PriorityAccounts({ state, selected, onSelect }: { state: CrmAcco
     </ListTools>
     {rows.length === 0 ? <p className="rt-empty">{term || pic ? 'Tidak ada penjamin yang cocok.' : filter === 'action' ? 'Semua penjamin kelas A dan B sudah dihubungi sesuai jadwal.' : 'Belum ada penjamin di kelas ini.'}</p>
       : <ul className="crm-portfolio divide-y rounded-lg border border-line divide-line bg-surface">{rows.map(item => <li key={item.account}>
-        <button type="button" className="crm-portfolio-row w-full break-words px-3 py-3 text-left hover:bg-subtle" aria-current={selected === item.account ? 'true' : undefined} onClick={() => onSelect(item.account)}>
+        <button type="button" className="crm-portfolio-row w-full break-words px-3 py-2 text-left hover:bg-subtle" aria-current={selected === item.account ? 'true' : undefined} onClick={() => onSelect(item.account)}>
           <span className="crm-account-head"><span className="crm-payer-name font-semibold text-link">{item.name}</span><ClassBadge value={item.class} /></span>
           <span className="block text-sm">{item.type} · {item.pic_name ?? 'PIC belum ditetapkan'}</span>
           <span className="block text-sm font-medium tabular-nums">{currency.format(item.revenue)}{item.share !== null && ` · ${percent.format(item.share)}%`}</span>
