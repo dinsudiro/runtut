@@ -8,7 +8,7 @@ import { Button } from './components/affectui/button-clean';
 const tabs: RecordTab[] = ['Kontrak', 'Jejak Relasi', 'Agenda Follow-up'];
 
 // Penjamin yang disepakati, kontrak, riwayat, dan agenda satu mitra.
-export default function PartnerCrm({ client, workspace, partner, readOnly = false }: { client: SupabaseClient; workspace: string; partner: string; readOnly?: boolean }) {
+export default function PartnerCrm({ client, workspace, partner, readOnly = false, onActivity }: { onActivity?: () => void; client: SupabaseClient; workspace: string; partner: string; readOnly?: boolean }) {
   const [data, setData] = useState<CrmData & { payers: string[] }>();
   const [tab, setTab] = useState<RecordTab>('Kontrak');
   const [draft, setDraft] = useState<string[] | null>(null);
@@ -36,6 +36,7 @@ export default function PartnerCrm({ client, workspace, partner, readOnly = fals
       const result = await client.rpc('runtut_partner_crm', { w: workspace, action, payload: { ...input, partner } });
       if (result.error) { setError('Perubahan gagal disimpan. Periksa isian lalu coba lagi.'); return false; }
       setMessage(action === 'complete' ? 'Follow-up selesai.' : 'Perubahan disimpan.'); setAttempt(value => value + 1);
+      if (action === 'activity') onActivity?.();
       return true;
     } catch { setError('Perubahan gagal disimpan. Coba lagi.'); return false; }
     finally { setBusy(false); }

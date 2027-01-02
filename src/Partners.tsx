@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { AccountStatus, ClassBadge, useCrmAccounts } from './CrmAccounts';
 import PartnerCrm from './PartnerCrm';
 import PartnerGaps from './PartnerGaps';
 import LoadingRows from './components/LoadingRows';
@@ -25,6 +26,7 @@ const count = new Intl.NumberFormat('id-ID');
 export default function Partners({ client, workspace, initial = null, readOnly = false }: { client: SupabaseClient; workspace: string; initial?: string | null; readOnly?: boolean }) {
   const work = useWork<Data>(client, 'runtut_partners', workspace);
   const { data, loadError, reload, busy, error, message, run, clear } = work;
+  const accounts = useCrmAccounts(client, workspace, 'partner');
   const editor = useReferenceEditor();
   const opened = useRef(false);
   const [tab, setTab] = useState<Tab>('list');
@@ -129,7 +131,8 @@ export default function Partners({ client, workspace, initial = null, readOnly =
         {selected.payers.length > 0 && <div className="space-y-2"><h3 className="font-semibold">Pendapatan per penjamin</h3>
           <ul className="divide-y divide-line">{selected.payers.map(payer => <li key={payer.name} className="flex flex-wrap justify-between gap-2 py-2">
             <span className="min-w-0">{payer.name}<small className="block text-muted">{count.format(payer.visits)} kunjungan</small></span><span className="tabular-nums">{currency.format(payer.revenue)}</span></li>)}</ul></div>}
-        <PartnerCrm key={selected.id} client={client} workspace={workspace} partner={selected.id} readOnly={readOnly} />
+        <AccountStatus state={accounts} account={selected.id} kind="partner" readOnly={readOnly} />
+        <PartnerCrm key={selected.id} onActivity={accounts.reload} client={client} workspace={workspace} partner={selected.id} readOnly={readOnly} />
         {selected.groups.length > 0 && <div className="space-y-2"><h3 className="font-semibold">Nama Group SIMRS</h3>
           <ul className="divide-y divide-line">{selected.groups.map(group => <li key={group.key} className="flex flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0">{group.name}</span>
             {manager && <Button type="button" variant="ghost" disabled={busy} aria-label={`Lepas ${group.name}`}
@@ -146,7 +149,8 @@ export default function Partners({ client, workspace, initial = null, readOnly =
         : <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label="Daftar mitra"><table className="rt-table">
           <thead><tr><th scope="col">Mitra</th><th scope="col">PIC</th><th scope="col">Penjamin</th><th scope="col" className="rt-num">Kunjungan</th><th scope="col" className="rt-num">Pendapatan</th></tr></thead>
           <tbody>{rows.map(row => <tr key={row.id} data-selected={row.id === openId || undefined}>
-            <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.name}</RowName></button>{row.partner_type && <small>{row.partner_type}</small>}</th>
+            <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.name}</RowName></button>{row.partner_type && <small>{row.partner_type}</small>}
+              <ClassBadge value={accounts.data?.items.find(item => item.account === row.id)?.class} /></th>
             <td data-label="PIC">{row.pic_name ?? <Badge size="md" tone="neutral">Ikut PIC penjamin</Badge>}</td>
             <td data-label="Penjamin">{row.payers.length ? row.payers.slice(0, 2).map(payer => payer.name).join(', ') + (row.payers.length > 2 ? ` +${row.payers.length - 2}` : '') : '—'}</td>
             <td className="rt-num" data-label="Kunjungan">{count.format(row.visits)}</td><td className="rt-num" data-label="Pendapatan">{currency.format(row.revenue)}</td></tr>)}</tbody></table></div>}
