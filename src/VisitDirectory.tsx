@@ -6,6 +6,8 @@ import Partners from './Partners';
 import VisitPartner from './VisitPartner';
 import WorkApprovals from './WorkApprovals';
 import CampaignLeads from './CampaignLeads';
+import ActionBadge from './components/ActionBadge';
+import { useActionCounts, type ActionCounts } from './useActionCounts';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { Briefcase, ClipboardList, Handshake, ListFilter, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings2, Target, X } from 'lucide-react';
@@ -538,7 +540,7 @@ const crmViews = [['payer', 'Penjamin'], ['partner', 'Mitra']] as const;
 const approvalViews: [RequestStatus, string][] = [
   ['pending', 'Menunggu ACC'], ['approved', 'Riwayat disetujui'], ['rejected', 'Riwayat ditolak'],
 ];
-type Submenu = { id: string; label: string; selected: boolean; choose: () => void };
+type Submenu = { id: string; label: string; selected: boolean; choose: () => void; count?: number };
 function submenu<T extends string>(items: readonly (readonly [T, string])[], active: T, change: (id: T) => void): Submenu[] {
   return items.map(([id, label]) => ({ id, label, selected: id === active, choose: () => change(id) }));
 }
@@ -573,6 +575,7 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
   const membership = workspaces?.find(item => item.hospitalops_workspaces?.id === chosen) ?? workspaces?.[0];
   const workspace = membership?.hospitalops_workspaces;
   const workspaceId = workspace?.id;
+  const counts = useActionCounts(client, workspaceId, page + spaceView);
   const [accessResult, setAccessResult] = useState<{ id: string; access: WorkspaceAccess | null }>();
   const [accessVersion, reloadAccess] = useState(0);
   const useInitialAccess = !chosen && accessVersion === 0;
@@ -612,7 +615,7 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
   if (allowed.visits) visitItems.push(['directory', 'Daftar Kunjungan']);
   if (allowed.import) visitItems.push(['import', 'Impor Excel SIMRS']);
   const children: Record<WorkspacePage, Submenu[]> = {
-    space: submenu(spaceItems, activeSpace, setSpaceView),
+    space: submenu(spaceItems, activeSpace, setSpaceView).map(item => ({ ...item, count: counts[item.id as keyof ActionCounts] })),
     plan: submenu([...workspaceTargetKinds, ...(canAnalyze ? [['analytics','Analitik'] as const] : [])], activePlan, setPlanKind),
     visits: allowed.import ? submenu(visitItems, importing ? 'import' : 'directory', setVisitPage) : [],
     reference: submenu([
@@ -621,6 +624,7 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
     ], referenceView, setReferenceKind),
     crm: submenu(crmViews, crmView, view => { setPayer(null); setPartner(null); setCrmView(view); }), leads: [],
   };
+  const pageCount = (key: WorkspacePage) => key === 'leads' ? counts.leads ?? 0 : children[key].reduce((sum, item) => sum + (item.count ?? 0), 0);
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
   function openPartner(id: string) { setPayer(null); setPartner(id); setCrmView('partner'); setPage('crm'); }
   function openAccount(kind: AccountKind, id: string) {
@@ -655,16 +659,17 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
             }
           };
           return <div key={key} className="runtut-menu-group">
-            {compact ? <IconButton icon={<Icon size={18} strokeWidth={1.75} aria-hidden="true" />} label={label} aria-current={current} onClick={navigate} />
+            {compact ? <span className="runtut-rail-item"><IconButton icon={<Icon size={18} strokeWidth={1.75} aria-hidden="true" />} label={pageCount(key) ? `${label}, ${pageCount(key)} perlu ditindaklanjuti` : label} aria-current={current} onClick={navigate} /><span aria-hidden="true"><ActionBadge count={pageCount(key)} /></span></span>
               : <button className="runtut-menu-label" type="button" aria-current={current}
                 aria-expanded={children[key].length ? active === key : undefined} onClick={navigate}>
                 <Icon size={18} strokeWidth={1.75} aria-hidden="true" />{label}
+                {(active !== key || !children[key].length) && <ActionBadge count={pageCount(key)} />}
               </button>}
             {!compact && active === key && !!children[key].length && <ul className="runtut-submenu">
               {children[key].map(item => <li key={item.id}>
                 <button type="button" aria-current={item.selected ? 'page' : undefined}
                   onClick={() => { item.choose(); setApprovalVisit(null); menuDialog.current?.close(); }}>
-                  {item.label}
+                  {item.label}<ActionBadge count={item.count} />
                 </button>
               </li>)}
             </ul>}
@@ -689,7 +694,7 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
     {children[active].length > 1 && <nav className="runtut-tabs runtut-tabs-mobile" aria-label="Submenu">
       {children[active].map(item => <button key={item.id} type="button"
         aria-current={item.selected ? 'page' : undefined}
-        onClick={() => { item.choose(); setApprovalVisit(null); }}>{item.label}</button>)}
+        onClick={() => { item.choose(); setApprovalVisit(null); }}>{item.label}<ActionBadge count={item.count} /></button>)}
     </nav>}
     <aside id="runtut-desktop-sidebar" className="runtut-sidebar">
       <div className="runtut-sidebar-heading">
@@ -749,10 +754,10 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
       {/* Setup Referensi dibuka lewat menu supaya navigasi bawah tetap muat. */}
       {visiblePages.filter(([key]) => key !== 'reference').map(([key, label]) => {
         const Icon = menuIcons[key];
-        return <button key={key} type="button" aria-label={label}
+        return <button key={key} type="button" aria-label={pageCount(key) ? `${label}, ${pageCount(key)} perlu ditindaklanjuti` : label}
           aria-current={active === key ? 'page' : undefined}
           onClick={() => { setApprovalVisit(null); setPage(key); }}>
-          <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{mobileLabels[key]}
+          <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{mobileLabels[key]}<ActionBadge count={pageCount(key)} />
         </button>;
       })}
     </nav>}
