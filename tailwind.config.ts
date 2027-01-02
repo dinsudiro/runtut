@@ -18,6 +18,8 @@ export default {
         warning: { DEFAULT: 'var(--warning)', soft: 'var(--warning-soft)' },
         danger: { DEFAULT: 'var(--danger)', soft: 'var(--danger-soft)' },
       },
+      // Teks isi 13px, judul bagian 15px. Lihat DESIGN.md bagian 4.2.
+      fontSize: { sm: ['13px', '18px'], lg: ['15px', '20px'], xl: ['16px', '22px'] },
       borderRadius: { card: '12px' },
     },
   },

@@ -420,7 +420,7 @@ function VisitPage({ client, workspace, canEdit, readOnly, filters, cursor, page
           <SortHead sorting={sorting} id="date">Tanggal keluar</SortHead></tr></thead>
         <tbody>{data.rows.map(visit => <tr key={visit.id} data-selected={selected === visit.id ? true : undefined}>
           <th scope="row">
-            <button type="button" className="min-h-10 text-left font-semibold text-link underline underline-offset-4"
+            <button type="button" className="min-h-8 text-left font-semibold text-link underline underline-offset-4"
               aria-current={selected === visit.id ? 'true' : undefined}
               onClick={event => { trigger.current = event.currentTarget; select(visit.id); }}>
               {visit.patient_name}{visit.registration && <small>{visit.registration}</small>}
