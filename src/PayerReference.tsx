@@ -4,9 +4,11 @@ import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import './work.css';
 import { PicAccountSelect } from './PicAccounts';
 import PayerBulk from './PayerBulk';
 
+type PicScope = 'payer' | 'type' | 'follow';
 type PicReference = { name_key: string; pic_name: string | null; pic_user_id: string | null; pic_profile_id: string | null };
 const typeKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
@@ -39,6 +41,8 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
   const [type, setType] = useState('');
   const [picDraft, setPicDraft] = useState<string | null>(null);
   const [picByType, setPicByType] = useState<Map<string, PicReference> | null>(null);
+  const [ownPics, setOwnPics] = useState<Map<string, PicReference>>(new Map());
+  const [picScope, setPicScope] = useState<PicScope>('type');
   const [picError, setPicError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -77,16 +81,20 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     setPicError(false);
     void (async () => {
       try {
-        const map = new Map<string, PicReference>();
-        for (let start = 0; !abort.signal.aborted; start += 500) {
-          const { data, error } = await client.from('hospitalops_payer_type_pic_references')
-            .select('name_key,pic_name,pic_user_id,pic_profile_id').eq('workspace_id', workspace).order('name_key')
-            .range(start, start + 499).returns<PicReference[]>().abortSignal(abort.signal);
-          if (error || !data) throw error ?? new Error('Missing PIC references');
-          for (const entry of data) map.set(entry.name_key, entry);
-          if (data.length < 500) break;
-        }
-        if (!abort.signal.aborted) setPicByType(map);
+        const load = async (table: string, key: string) => {
+          const map = new Map<string, PicReference>();
+          for (let start = 0; !abort.signal.aborted; start += 500) {
+            const { data, error } = await client.from(table)
+              .select(`name_key:${key},pic_name,pic_user_id,pic_profile_id`).eq('workspace_id', workspace).order(key)
+              .range(start, start + 499).returns<PicReference[]>().abortSignal(abort.signal);
+            if (error || !data) throw error ?? new Error('Missing PIC references');
+            for (const entry of data) map.set(entry.name_key, entry);
+            if (data.length < 500) break;
+          }
+          return map;
+        };
+        const [types, own] = await Promise.all([load('hospitalops_payer_type_pic_references', 'name_key'), load('runtut_payer_pics', 'payer_key')]);
+        if (!abort.signal.aborted) { setOwnPics(own); setPicByType(types); }
       } catch {
         if (!abort.signal.aborted) setPicError(true);
       }
@@ -99,8 +107,18 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     setName('');
     setType('');
     setPicDraft(null);
+    setPicScope('type');
     setSaveError('');
   }
+
+  const typePic = picByType?.get(typeKey(type));
+  const ownPic = editing ? ownPics.get(editing.payer_key) : undefined;
+  const currentPic = ownPic ?? typePic;
+  const picValue = picDraft ?? currentPic?.pic_profile_id ?? currentPic?.pic_user_id ?? (currentPic?.pic_name ? 'legacy' : '');
+  // Tanpa perubahan PIC atau cakupannya, menyimpan hanya mengubah nama dan tipe.
+  const picChanged = picValue !== 'legacy' && (picDraft !== null || Boolean(ownPic) && picScope !== 'payer');
+  const scopes: [PicScope, string][] = [['payer', 'Hanya penjamin ini'], ['type', `Semua penjamin tipe ${type.trim()}`],
+    ...(ownPic ? [['follow', `Ikut PIC tipe lagi (${typePic?.pic_name ?? 'belum ditetapkan'})`] as [PicScope, string]] : [])];
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,10 +136,10 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     try {
       const table = client.from(config.table);
       const { data, error } = kind === 'payer'
-        ? await client.rpc('hospitalops_save_payer_pic_account', {
+        ? await client.rpc('runtut_save_payer_pic', {
           w: workspace, payer_key: editing?.payer_key ?? null,
           payer_name: payerName, payer_type: payerType,
-          change_pic: picDraft !== null && picDraft !== 'legacy', pic_account: picDraft && picDraft !== 'legacy' ? picDraft : null,
+          scope: picChanged ? picScope : null, pic_account: picScope !== 'follow' && picValue && picValue !== 'legacy' ? picValue : null,
         })
         : await (editing
           ? table.update({ [config.value]: mappedValue }).eq('workspace_id', workspace).eq(config.key, editing.payer_key)
@@ -139,6 +157,11 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     } finally {
       setSaving(false);
     }
+  }
+
+  function picName(item: Reference) {
+    const own = ownPics.get(item.payer_key);
+    return own ? `${own.pic_name ?? 'Belum ditetapkan'} (khusus)` : picByType?.get(typeKey(String(item.payer_type ?? '')))?.pic_name ?? 'Belum ditetapkan';
   }
 
   const [importOpen, setImportOpen] = useState(false);
@@ -178,10 +201,14 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
         </label>
         {kind === 'payer' && <div>
           <PicAccountSelect client={client} workspace={workspace} label="PIC Utama" includeProfiles
-            value={picDraft ?? picByType?.get(typeKey(type))?.pic_profile_id ?? picByType?.get(typeKey(type))?.pic_user_id ?? (picByType?.get(typeKey(type))?.pic_name ? 'legacy' : '')}
-            legacyName={picByType?.get(typeKey(type))?.pic_user_id ? null : picByType?.get(typeKey(type))?.pic_name}
-            disabled={saving || !type.trim() || !picByType} emptyLabel="Belum ditetapkan" onChange={setPicDraft} />
-          <p className="mt-1 text-xs text-muted">Berlaku untuk semua penjamin dengan tipe ini.</p>
+            value={picValue}
+            legacyName={currentPic?.pic_user_id || currentPic?.pic_profile_id ? null : currentPic?.pic_name}
+            disabled={saving || !type.trim() || !picByType || picScope === 'follow'} emptyLabel="Belum ditetapkan" onChange={setPicDraft} />
+          {picDraft !== null || ownPic ? <fieldset className="mt-2" disabled={saving}><legend className="text-sm font-semibold">PIC berlaku untuk</legend>
+            {scopes.map(([id, label]) => <label key={id} className="work-check"><input type="radio" name="pic-scope" checked={picScope === id}
+              onChange={() => { setPicScope(id); if (id === 'follow') setPicDraft(null); }} />{label}</label>)}
+            {picScope === 'type' && <p className="text-xs text-muted">Penjamin lain yang punya PIC khusus tidak ikut berubah.</p>}
+          </fieldset> : <p className="mt-1 text-xs text-muted">Ikut PIC tipe penjamin. Ganti PIC untuk memilih berlaku ke mana.</p>}
         </div>}
       </div>
       {kind === 'payer' && picError && <div role="alert" className="text-sm">
@@ -206,9 +233,9 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
       rows={rows.slice(0, pageSize).map(item => ({
         id: item.payer_key, name: item.payer_name,
         values: [kind === 'sample' ? rupiah.format(Number(item.payer_type)) : item.payer_type ?? 'Belum ditetapkan',
-          ...(kind === 'payer' ? [picByType?.get(typeKey(String(item.payer_type ?? '')))?.pic_name ?? 'Belum ditetapkan'] : [])],
+          ...(kind === 'payer' ? [picName(item)] : [])],
         action: <Button variant="secondary" type="button" disabled={saving} aria-label={'Ubah ' + item.payer_name}
-          onClick={() => { setEditing(item); editor.show(); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setMessage(''); setSaveError(''); }}>Ubah</Button>,
+          onClick={() => { setEditing(item); editor.show(); setName(item.payer_name); setType(String(item.payer_type ?? '')); setPicDraft(null); setPicScope('payer'); setMessage(''); setSaveError(''); }}>Ubah</Button>,
       }))} />}
     {(page > 0 || rows.length > pageSize) && <nav className="rt-pager" aria-label="Halaman referensi">
       <Button variant="secondary" type="button" disabled={loading || page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>

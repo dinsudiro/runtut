@@ -29,7 +29,7 @@ const dims: [Dim, string, string][] = [
   ['partner', 'Mitra', 'Tanpa mitra'], ['plan', 'Event & campaign', 'Bukan dari event atau campaign'], ['unit', 'Unit layanan', 'Tanpa unit'],
   ['source', 'Dasar hitungan', 'Belum ada PIC'],
 ];
-const sources: Record<string, string> = { kunjungan: 'PIC ditetapkan di kunjungan', teman_ucc: 'PIC Teman UCC', mitra: 'PIC mitra', tipe_penjamin: 'PIC tipe penjamin' };
+const sources: Record<string, string> = { kunjungan: 'PIC ditetapkan di kunjungan', teman_ucc: 'PIC Teman UCC', mitra: 'PIC mitra', penjamin: 'PIC khusus penjamin', tipe_penjamin: 'PIC tipe penjamin' };
 const periods = [['latest', 'Bulan data terakhir'], ['month', 'Bulan ini'], ['previous', 'Bulan lalu'], ['quarter', '3 bulan terakhir'], ['year', 'Tahun ini'], ['last-year', 'Tahun lalu'], ['custom', 'Pilih tanggal']] as const;
 type Period = typeof periods[number][0];
 const pageSize = 25, topRows = 10;
