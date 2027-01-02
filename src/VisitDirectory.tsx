@@ -10,6 +10,7 @@ import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { Briefcase, ClipboardList, Handshake, ListFilter, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings2, Target, X } from 'lucide-react';
 import { IconButton } from './components/affectui/icon-button-clean';
+import { ContactTasks, type AccountKind } from './CrmAccounts';
 import PayerCrm, { type PayerProfileTab } from './PayerCrm';
 import WorkspacePlan, { workspaceTargetKinds } from './WorkspacePlan';
 import WorkspaceRbac, { type WorkspaceAccess } from './WorkspaceRbac';
@@ -621,6 +622,10 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
   };
   const title = children[active].find(item => item.selected)?.label ?? workspacePages.find(([key]) => key === active)?.[1];
   function openPartner(id: string) { setPayer(null); setPartner(id); setCrmView('partner'); setPage('crm'); }
+  function openAccount(kind: AccountKind, id: string) {
+    if (kind === 'partner') return openPartner(id);
+    setPartner(null); setPayerTab('Jejak Relasi'); setPayer(id); setCrmView('payer'); setPage('crm');
+  }
   const menuIcons = {
     space: Briefcase, plan: Target, visits: ClipboardList,
     crm: Handshake, leads: Target, reference: Settings2,
@@ -722,7 +727,10 @@ export default function VisitDirectory({ client, userId, account, themeToggle }:
       : activeSpace === 'ucc' ? <MyUcc key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.ucc < 2} />
       : activeSpace === 'content' ? <ContentPlans key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.content < 2} />
       : activeSpace === 'contribution' ? <MyContribution key={workspace.id} client={client} workspace={workspace.id} />
-      : activeSpace === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.task < 2} />
+      : activeSpace === 'task' ? <>
+        {menus.crm > 0 && <ContactTasks key={workspace.id + 'contact'} client={client} workspace={workspace.id} onOpen={openAccount} />}
+        <WorkTasks key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.task < 2} />
+      </>
       : <WorkPlans key={workspace.id + activeSpace} client={client} workspace={workspace.id} kind={activeSpace} readOnly={menus[activeSpace] < 2} /> : active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} readOnly={menus.leads < 2} /> : active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
       : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} readOnly={menus.plan < 2} defaultUnit={access.plan_unit} kind={activePlan} /> : active === 'crm' ? crmView === 'partner' ? <Partners key={workspace.id + (partner ?? '')} client={client} workspace={workspace.id} initial={partner} readOnly={menus.crm < 2} /> : <PayerCrm key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.crm < 2} selected={payer}

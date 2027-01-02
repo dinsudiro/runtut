@@ -1,5 +1,6 @@
 import { CalendarClock, FileText } from 'lucide-react';
 import { Badge, type BadgeTone } from './components/affectui/badge-clean';
+import { AccountStatus, PriorityAccounts, useCrmAccounts, type CrmAccountsState } from './CrmAccounts';
 import LoadingRows from './components/LoadingRows';
 import { Button } from './components/affectui/button-clean';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -33,6 +34,8 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
   selected: string | null; onSelect: (payer: string | null) => void;
   tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void; onOpenPartner: (partner: string) => void;
 }) {
+  const accounts = useCrmAccounts(client, workspace, 'payer');
+  const [view, setView] = useState<'priority' | 'all'>('priority');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
@@ -56,6 +59,11 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
 
   return <div className={selected ? 'crm-split' : undefined}>
     <section className={'min-w-0 space-y-3' + (selected ? ' crm-portfolio-inactive' : '')} aria-label="Portofolio Penjamin">
+    <nav className="runtut-tabs" aria-label="Tampilan penjamin">
+      {([['priority', 'Prioritas'], ['all', 'Semua penjamin']] as const).map(([id, label]) =>
+        <button type="button" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>{label}</button>)}
+    </nav>
+    {view === 'priority' ? <PriorityAccounts state={accounts} selected={selected} onSelect={onSelect} /> : <>
     <form className="flex flex-wrap gap-2" onSubmit={(event) => {
       event.preventDefault(); setPage(0); setSearch(query.trim()); setAttempt((value) => value + 1);
     }}>
@@ -84,16 +92,17 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
       <Button variant="secondary" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
       <Button variant="secondary" type="button" disabled={(rows?.length ?? 0) <= pageSize} onClick={() => setPage(page + 1)}>Berikutnya</Button>
     </nav>}
+    </>}
     </section>
     {selected && <div className="runtut-detail-panel">
       <Button type="button" variant="ghost" className="crm-back mb-3" onClick={() => onSelect(null)}>Kembali ke portofolio</Button>
-      <PayerProfile key={selected} readOnly={readOnly} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} onOpenPartner={onOpenPartner} />
+      <PayerProfile key={selected} accounts={accounts} readOnly={readOnly} client={client} workspace={workspace} payer={selected} tab={tab} onTabChange={onTabChange} onOpenPartner={onOpenPartner} />
     </div>}
   </div>;
 }
 
-function PayerProfile({ client, workspace, readOnly, payer, tab, onTabChange, onOpenPartner }: Scope & {
-  readOnly: boolean;
+function PayerProfile({ accounts, client, workspace, readOnly, payer, tab, onTabChange, onOpenPartner }: Scope & {
+  accounts: CrmAccountsState; readOnly: boolean;
   payer: string; tab: PayerProfileTab; onTabChange: (tab: PayerProfileTab) => void; onOpenPartner: (partner: string) => void;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -122,6 +131,7 @@ function PayerProfile({ client, workspace, readOnly, payer, tab, onTabChange, on
       if (response.error) throw response.error;
       setMessage(action === 'complete' ? 'Follow-up selesai.' : 'Perubahan disimpan.');
       setRefresh((value) => value + 1);
+      if (action === 'activity') accounts.reload();
       return true;
     } catch { setError('Perubahan gagal disimpan. Periksa isian dan akses, lalu coba lagi.'); return false; }
     finally { setBusy(false); }
@@ -146,6 +156,7 @@ function PayerProfile({ client, workspace, readOnly, payer, tab, onTabChange, on
         <span className="block text-muted">Seluruh periode</span>
       </p>}
     </header>
+    <AccountStatus state={accounts} account={payer} kind="payer" readOnly={readOnly} />
     <nav className="runtut-tabs" aria-label="Profil penjamin">
       {payerProfileTabs.map(value => <button type="button" key={value} aria-current={tab === value ? 'page' : undefined}
         onClick={() => onTabChange(value)}>{value}</button>)}
