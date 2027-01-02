@@ -116,7 +116,7 @@ export default function WorkTasks({ client, workspace, readOnly = false }: { cli
       <button type="button" aria-current={scope === 'given' ? 'page' : undefined} onClick={() => setScope('given')}>Tugas tim</button>
     </nav>}
     <ListTools active={Number(status !== 'open') + Number(Boolean(priority))} sorting={sorting}
-      search={<label className="rt-label">Cari tugas<input type="search" className="rt-input" value={query} maxLength={200} placeholder="Nama tugas, catatan, atau orang" onChange={event => setQuery(event.target.value)} /></label>}>
+      search={{ label: 'Cari tugas', placeholder: 'Nama tugas, catatan, atau orang', value: query, onChange: setQuery }}>
       <label className="rt-label">Status<select className="rt-input" value={status} onChange={event => setStatus(event.target.value)}>
       <option value="open">Belum selesai</option><option value="">Semua status</option>{taskStatuses.map(name => <option key={name}>{name}</option>)}</select></label>
       <label className="rt-label">Prioritas<select className="rt-input" value={priority} onChange={event => setPriority(event.target.value)}>

@@ -95,7 +95,7 @@ export default function CrmMonitor({ client, workspace, readOnly, onOpen }: {
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     <div className="work-stages" role="group" aria-label="Saring status">{filters.map(([key, label]) => <button key={label} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
       <span>{label}</span><strong>{scope.filter(row => !key || statusOf(row) === key).length}</strong></button>)}</div>
-    <ListTools active={Number(classes !== 'AB')} sorting={sorting} search={<label className="rt-label">Cari<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama penjamin atau mitra" onChange={event => setQuery(event.target.value)} /></label>}>
+    <ListTools active={Number(classes !== 'AB')} sorting={sorting} search={{ label: 'Cari akun', placeholder: 'Nama penjamin atau mitra', value: query, onChange: setQuery }}>
       <label className="rt-label">Kelas<select className="rt-input" value={classes} onChange={event => setClasses(event.target.value)}>
         <option value="AB">A dan B</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="">Semua kelas</option></select></label>
     </ListTools>

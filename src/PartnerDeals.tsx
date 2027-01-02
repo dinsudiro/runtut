@@ -148,7 +148,7 @@ export default function PartnerDeals({ client, workspace, readOnly = false, onOp
       return <button type="button" key={name} aria-pressed={stage === name} onClick={() => setStage(stage === name ? 'open' : name)}>
         <span>{name}</span><strong>{items.length}</strong><span>{total ? compact.format(total) : items.length ? 'Nilai belum diisi' : 'Kosong'}</span></button>;
     })}</div>
-    <ListTools active={Number(stage !== 'open') + Number(Boolean(pic))} sorting={sorting} search={<label className="rt-label">Cari mitra<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, tipe, kontak, atau PIC" onChange={event => setQuery(event.target.value)} /></label>}>
+    <ListTools active={Number(stage !== 'open') + Number(Boolean(pic))} sorting={sorting} search={{ label: 'Cari mitra', placeholder: 'Nama, tipe, kontak, atau PIC', value: query, onChange: setQuery }}>
       <label className="rt-label">Tahap<select className="rt-input" value={stage} onChange={event => setStage(event.target.value)}>
         <option value="open">Masih berjalan</option><option value="">Semua tahap</option>{[...openStages, 'Menang', 'Kalah'].map(name => <option key={name}>{name}</option>)}</select></label>
       {pics.size > 1 && <label className="rt-label">PIC<select className="rt-input" value={pic} onChange={event => setPic(event.target.value)}>

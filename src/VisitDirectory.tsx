@@ -67,7 +67,8 @@ type Visit = {
 };
 type Filters = { search: string; from: string; to: string; unit: string; payerType: string; sort: string };
 const emptyFilters: Filters = { search: '', from: '', to: '', unit: '', payerType: '', sort: '' };
-const visitSorts = [['name', 'Nama pasien'], ['unit', 'Unit'], ['payer', 'Penjamin'], ['date', 'Tanggal keluar']] as const;
+const visitSorts = [['name', 'Nama pasien'], ['unit', 'Unit'], ['payer', 'Penjamin'], ['date_desc', 'Tanggal keluar terbaru'], ['date', 'Tanggal keluar terlama'],
+  ['name_desc', 'Nama pasien Z ke A'], ['unit_desc', 'Unit Z ke A'], ['payer_desc', 'Penjamin Z ke A']] as const;
 type FilterOptions = { units: string[]; payer_types: string[] };
 type Page = { rows: Visit[]; more: boolean; next_cursor: string | null };
 type Result<T> = { data: T | null; pending: boolean; error: boolean };
@@ -389,7 +390,7 @@ function VisitPage({ client, workspace, canEdit, readOnly, filters, cursor, page
   pageNumber: number; previous: () => void; next: (cursor: string) => void; onVisitChange: () => void; onSort: (sort: string) => void;
 }) {
   const [id, direction] = filters.sort.split('_');
-  const sorting = { state: id ? { id, desc: direction === 'desc' } : null, columns: [], initial: '', choose: onSort, flip: () => {},
+  const sorting = { state: id ? { id, desc: direction === 'desc' } : null, columns: [], initial: '', choose: onSort,
     // Tanggal keluar dimulai dari yang terbaru.
     toggle: (next: string) => onSort(next === id ? direction ? next : next + '_desc' : next === 'date' ? 'date_desc' : next) };
   const [selected, select] = useState<string | null>(null);
@@ -481,11 +482,11 @@ function WorkspaceVisits({ client, workspace, canEdit, readOnly, units }: { clie
         <span className="sr-only">Cari kunjungan</span>
         <Search size={16} aria-hidden="true" />
         <input type="search" className="rt-input" maxLength={120}
-          placeholder="Nama pasien, nomor RM, atau registrasi"
+          placeholder="Nama, RM, atau registrasi"
           value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })} />
       </label>
       <details className="visit-filter-details" onToggle={(event) => setFilterOpen(event.currentTarget.open)}>
-        <summary className="visit-filter-toggle"><ListFilter size={16} aria-hidden="true" /> Filter dan urutkan{advancedFilters ? ' · aktif' : ''}</summary>
+        <summary className="visit-filter-toggle"><ListFilter size={16} aria-hidden="true" /> Filter{advancedFilters ? ' · aktif' : ''}</summary>
         <div className="visit-filter-panel rt-card space-y-2">
           <div className="visit-filter-fields">
             {fields.map(({ name, label, type }) => <label key={name} className="block min-w-0 text-sm">
@@ -510,8 +511,8 @@ function WorkspaceVisits({ client, workspace, canEdit, readOnly, units }: { clie
             <label className="block min-w-0 text-sm">Urutkan
               <select className="rt-input mt-1 block w-full min-w-0" value={draft.sort} onChange={event => setDraft({ ...draft, sort: event.target.value })}>
                 <option value="">Data terbaru masuk</option>
-                {visitSorts.flatMap(([id, label]) => [<option key={id} value={id}>{label}, {id === 'date' ? 'terlama dulu' : 'A ke Z'}</option>,
-                  <option key={id + '_desc'} value={id + '_desc'}>{label}, {id === 'date' ? 'terbaru dulu' : 'Z ke A'}</option>])}
+                {/* Urutan Z ke A hanya dari judul kolom, jadi tampil di sini kalau sedang dipakai. */}
+                {visitSorts.filter(([id]) => id === draft.sort || !id.endsWith('_desc') || id === 'date_desc').map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               </select></label>
           </div>
           {options.pending && <p role="status" className="mt-2 text-sm">Memuat pilihan filter…</p>}

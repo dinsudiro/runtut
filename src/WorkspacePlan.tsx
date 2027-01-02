@@ -421,7 +421,7 @@ export default function WorkspacePlan(props: Scope & { kind: PlanKind; defaultUn
       <Button variant="secondary" size="sm" aria-pressed={attention}
         onClick={() => { setAttention(!attention); setSelected(null); }}>Perlu tindak lanjut ({groupPending.length})</Button>
     </div>
-    {!!group.length && <ListTools active={Number(Boolean(status))} sorting={sorting} search={<label className="rt-label">Cari target<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, unit, penjamin, atau PIC" onChange={event => { setQuery(event.target.value); setSelected(null); }} /></label>}>
+    {!!group.length && <ListTools active={Number(Boolean(status))} sorting={sorting} search={{ label: 'Cari target', placeholder: 'Nama, unit, penjamin, atau PIC', value: query, onChange: value => { setQuery(value); setSelected(null); } }}>
       <label className="rt-label">Status<select className="rt-input" value={status} onChange={event => { setStatus(event.target.value); setSelected(null); }}>
         <option value="">Semua status</option>{status && !statuses.some(name => name === status) && <option>{status}</option>}{statuses.map(name => <option key={name}>{name}</option>)}</select></label>
     </ListTools>}

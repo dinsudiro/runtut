@@ -133,7 +133,7 @@ export default function ContentPlans({ client, workspace, readOnly = false }: { 
         </div>}
     </section>}
 
-    <ListTools active={Number(status !== 'open') + Number(Boolean(channel)) + Number(mineOnly)} sorting={sorting} search={<label className="rt-label">Cari konten<input type="search" className="rt-input" value={query} maxLength={200} placeholder="Judul, PIC, atau campaign" onChange={event => setQuery(event.target.value)} /></label>}>
+    <ListTools active={Number(status !== 'open') + Number(Boolean(channel)) + Number(mineOnly)} sorting={sorting} search={{ label: 'Cari konten', placeholder: 'Judul, PIC, atau campaign', value: query, onChange: setQuery }}>
       <label className="rt-label">Status<select className="rt-input" value={status} onChange={event => setStatus(event.target.value)}>
         <option value="open">{view === 'calendar' ? 'Semua kecuali batal' : 'Belum tayang'}</option><option value="">Semua status</option>{options(statuses)}</select></label>
       <label className="rt-label">Kanal<select className="rt-input" value={channel} onChange={event => setChannel(event.target.value)}>

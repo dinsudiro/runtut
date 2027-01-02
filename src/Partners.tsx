@@ -151,7 +151,7 @@ export default function Partners({ client, workspace, initial = null, readOnly =
             <Button type="button" variant="ghost" disabled={busy} onClick={() => { clear(); setMode('delete'); }}>Hapus</Button></>}
             <Button type="button" variant="ghost" disabled={busy} onClick={() => { clear(); close(); }}>Tutup</Button></div>}
       </section>}
-      {data.items.length > 0 && <ListTools active={Number(Boolean(pic)) + Number(Boolean(grade))} sorting={sorting} search={<label className="rt-label">Cari mitra<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, tipe, PIC, atau nama Group" onChange={event => setQuery(event.target.value)} /></label>}>
+      {data.items.length > 0 && <ListTools active={Number(Boolean(pic)) + Number(Boolean(grade))} sorting={sorting} search={{ label: 'Cari mitra', placeholder: 'Nama, tipe, PIC, atau nama Group', value: query, onChange: setQuery }}>
         <label className="rt-label">PIC<select className="rt-input" value={pic} onChange={event => setPic(event.target.value)}>
           <option value="">Semua PIC</option>{pics.map(name => <option key={name} value={name || 'none'}>{name || 'Ikut PIC penjamin'}</option>)}</select></label>
         <label className="rt-label">Kelas<select className="rt-input" value={grade} onChange={event => setGrade(event.target.value)}>

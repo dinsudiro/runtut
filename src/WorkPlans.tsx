@@ -148,7 +148,7 @@ export default function WorkPlans({ client, workspace, kind, readOnly = false }:
       </div>}
     </section>}
 
-    <ListTools active={Number(Boolean(status)) + Number(mineOnly)} sorting={sorting} search={<label className="rt-label">Cari {label}<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama, kode, atau PIC" onChange={event => setQuery(event.target.value)} /></label>}>
+    <ListTools active={Number(Boolean(status)) + Number(mineOnly)} sorting={sorting} search={{ label: `Cari ${label}`, placeholder: 'Nama, kode, atau PIC', value: query, onChange: setQuery }}>
       <label className="rt-label">Status<select className="rt-input" value={status} onChange={event => setStatus(event.target.value)}>
         <option value="">Semua status</option>{statuses.map(name => <option key={name}>{name}</option>)}</select></label>
       <label className="work-check"><input type="checkbox" checked={mineOnly} onChange={event => setMineOnly(event.target.checked)} />Milik saya</label>

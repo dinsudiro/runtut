@@ -1,4 +1,4 @@
-import { ArrowDownNarrowWide, ArrowUpNarrowWide, ListFilter } from 'lucide-react';
+import { ListFilter, Search } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Button } from './affectui/button-clean';
 
@@ -8,7 +8,7 @@ export type SortColumn<T> = { id: string; label: string; value: (row: T) => Sort
 type SortState = { id: string; desc: boolean };
 export type Sorting = {
   state: SortState | null; columns: { id: string; label: string }[]; initial: string;
-  choose: (id: string) => void; toggle: (id: string) => void; flip: () => void;
+  choose: (id: string) => void; toggle: (id: string) => void;
 };
 
 // Tanpa pilihan, daftar memakai urutan awalnya. Nilai kosong selalu paling bawah, ke arah mana pun diurutkan.
@@ -18,7 +18,7 @@ export function useSort<T>(columns: SortColumn<T>[], initial: string): Sorting &
   const flip = () => setState(current => current && { ...current, desc: !current.desc });
   const column = columns.find(item => item.id === state?.id);
   return {
-    state: column ? state : null, columns, initial, choose, flip, toggle: id => id === state?.id ? flip() : choose(id),
+    state: column ? state : null, columns, initial, choose, toggle: id => id === state?.id ? flip() : choose(id),
     sort: rows => !column || !state ? rows : [...rows].sort((a, b) => {
       const x = column.value(a), y = column.value(b);
       const emptyX = x == null || x === '', emptyY = y == null || y === '';
@@ -36,22 +36,23 @@ export function SortHead({ sorting, id, className, children }: { sorting: Sortin
     <button type="button" className="rt-sort-head" onClick={() => sorting.toggle(id)}>{children}<span aria-hidden="true">{active ? active.desc ? '↓' : '↑' : '↕'}</span></button></th>;
 }
 
-// Cari selalu terlihat. Di HP, filter dan urutkan dibuka dengan satu tombol.
-export default function ListTools({ search, active = 0, sorting, children }: { search?: ReactNode; active?: number; sorting?: Sorting; children?: ReactNode }) {
+type SearchBox = { label: string; placeholder: string; value: string; onChange: (value: string) => void };
+
+// Satu baris: kotak cari dan tombol filter. Filter dan urutan baru terlihat setelah tombolnya dibuka.
+export default function ListTools({ search, active = 0, sorting, children }: { search?: SearchBox; active?: number; sorting?: Sorting; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const used = active + Number(Boolean(sorting?.state));
-  const name = children ? sorting ? 'Filter dan urutkan' : 'Filter' : 'Urutkan';
-  return <div className="list-tools" data-open={open || undefined}>
-    {search && <div className="list-tools-search">{search}</div>}
-    <Button type="button" variant="secondary" className="list-tools-toggle" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
-      <span className="list-tools-label"><ListFilter size={16} aria-hidden="true" />{name}{used > 0 && ` · ${used}`}</span></Button>
-    <div id={panel} className="list-tools-panel">
+  const name = children ? 'Filter' : 'Urutkan';
+  return <div className="list-tools" data-sort-only={!search && !children || undefined}>
+    {search && <div className="list-tools-search"><Search size={16} aria-hidden="true" />
+      <input type="search" className="rt-input" aria-label={search.label} placeholder={search.placeholder} maxLength={200} value={search.value} onChange={event => search.onChange(event.target.value)} /></div>}
+    <Button type="button" variant="secondary" className="list-tools-toggle" aria-label={used ? `${name}, ${used} aktif` : name} aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+      <span className="list-tools-label"><ListFilter size={16} aria-hidden="true" /><span>{name}</span>{used > 0 && <span className="list-tools-count">{used}</span>}</span></Button>
+    {open && <div id={panel} className="list-tools-panel">
       {children}
-      {sorting && <div className="list-tools-sort"><label className="rt-label">Urutkan<select className="rt-input" value={sorting.state?.id ?? ''} onChange={event => sorting.choose(event.target.value)}>
-        <option value="">{sorting.initial}</option>{sorting.columns.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-        {sorting.state && <Button type="button" variant="secondary" aria-label={`Arah urutan: ${sorting.state.desc ? 'menurun' : 'menaik'}. Balik urutan`} onClick={sorting.flip}>
-          {sorting.state.desc ? <ArrowDownNarrowWide size={16} aria-hidden="true" /> : <ArrowUpNarrowWide size={16} aria-hidden="true" />}</Button>}</div>}
-    </div>
+      {sorting && <label className="rt-label">Urutkan<select className="rt-input" value={sorting.state?.id ?? ''} onChange={event => sorting.choose(event.target.value)}>
+        <option value="">{sorting.initial}</option>{sorting.columns.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>}
+    </div>}
   </div>;
 }

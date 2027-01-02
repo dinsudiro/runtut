@@ -78,8 +78,7 @@ export default function PayerCrm({ client, workspace, readOnly = false, selected
     </nav>
     {view === 'priority' ? <PriorityAccounts state={accounts} selected={selected} onSelect={onSelect} /> : <>
     <ListTools active={Number(Boolean(type)) + Number(Boolean(pic)) + Number(Boolean(grade))} sorting={{ ...sorting, choose: id => { setPage(0); sorting.choose(id); } }}
-      search={<label className="rt-label">Cari penjamin<input className="rt-input" type="search" value={query} maxLength={160} placeholder="Nama atau tipe"
-        onChange={event => { setPage(0); setQuery(event.target.value); }} /></label>}>
+      search={{ label: 'Cari penjamin', placeholder: 'Nama atau tipe', value: query, onChange: value => { setPage(0); setQuery(value); } }}>
       <label className="rt-label">Tipe<select className="rt-input" value={type} onChange={event => { setPage(0); setType(event.target.value); }}>
         <option value="">Semua tipe</option>{types.map(name => <option key={name}>{name}</option>)}</select></label>
       <label className="rt-label">PIC<select className="rt-input" value={pic} onChange={event => { setPage(0); setPic(event.target.value); }}>

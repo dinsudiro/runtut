@@ -56,7 +56,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
     setLoading(true);
     setListError(false);
     setRows([]);
-    const needle = search.trim().replace(/\s+/g, ' ').toLowerCase().replace(/[\\%_]/g, '\\$&');
+    const needle = kind === 'payer' ? '' : search.trim().replace(/\s+/g, ' ').toLowerCase().replace(/[\\%_]/g, '\\$&');
     let query = client.from(config.table)
       .select(`payer_key:${config.key},payer_name:${config.name},payer_type:${config.value}`).eq('workspace_id', workspace);
     if (needle) query = query.ilike(config.key, '%' + needle + '%');
@@ -180,23 +180,24 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
 
   const [importOpen, setImportOpen] = useState(false);
   const payers = kind === 'payer';
+  const term = draft.trim().toLowerCase();
   const sorting = useSort<Reference>([{ id: 'name', label: 'Nama', value: item => item.payer_name }, { id: '0', label: config.classification, value: item => item.payer_type },
     { id: '1', label: 'PIC Utama', value: item => picOf(item) }], 'Nama A ke Z');
   const types = [...new Set(rows.map(item => String(item.payer_type ?? '')))].filter(Boolean).sort();
   const pics = [...new Set(rows.map(item => picOf(item) ?? ''))].sort();
-  const matches = payers ? sorting.sort(rows.filter(item => (!typeFilter || item.payer_type === typeFilter) && (!picFilter || (picOf(item) ?? 'none') === picFilter))) : rows;
+  const matches = payers ? sorting.sort(rows.filter(item => (!term || item.payer_name.toLowerCase().includes(term)) && (!typeFilter || item.payer_type === typeFilter) && (!picFilter || (picOf(item) ?? 'none') === picFilter))) : rows;
   const visible = payers ? matches.slice(page * pageSize, (page + 1) * pageSize) : rows.slice(0, pageSize);
   const more = payers ? matches.length > (page + 1) * pageSize : rows.length > pageSize;
 
   return <section className="space-y-5" aria-label="Setup Referensi">
     <div className="rt-toolbar justify-between">
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
+      {!payers && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(draft); setPage(0); }}>
         <label className="text-sm">Cari referensi {config.label}
           <input type="search" className="rt-input mt-1 block max-w-full" value={draft} maxLength={250}
             onChange={(event) => setDraft(event.target.value)} />
         </label>
         <Button variant="secondary" type="submit">Cari</Button>
-      </form>
+      </form>}
       <div className="rt-actions">
         {kind === 'payer' && <Button variant="secondary" type="button" aria-expanded={importOpen} aria-controls="payer-import-panel"
           onClick={() => setImportOpen(open => !open)}>Impor Excel</Button>}
@@ -247,7 +248,7 @@ export default function PayerReference({ client, workspace, kind = 'payer' }: {
       {saveError && <p role="alert" className="rt-notice" data-tone="danger">{saveError}</p>}
     </form>}
 
-    {payers && rows.length > 0 && <ListTools active={Number(Boolean(typeFilter)) + Number(Boolean(picFilter))} sorting={{ ...sorting, choose: id => { setPage(0); sorting.choose(id); } }}>
+    {payers && rows.length > 0 && <ListTools search={{ label: 'Cari penjamin', placeholder: 'Nama penjamin', value: draft, onChange: value => { setPage(0); setDraft(value); } }} active={Number(Boolean(typeFilter)) + Number(Boolean(picFilter))} sorting={{ ...sorting, choose: id => { setPage(0); sorting.choose(id); } }}>
       <label className="rt-label">Tipe<select className="rt-input" value={typeFilter} onChange={event => { setPage(0); setTypeFilter(event.target.value); }}>
         <option value="">Semua tipe</option>{typeFilter && !types.includes(typeFilter) && <option>{typeFilter}</option>}{types.map(item => <option key={item}>{item}</option>)}</select></label>
       <label className="rt-label">PIC<select className="rt-input" value={picFilter} onChange={event => { setPage(0); setPicFilter(event.target.value); }}>

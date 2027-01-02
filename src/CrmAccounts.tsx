@@ -114,7 +114,7 @@ export function PriorityAccounts({ state, selected, onSelect }: { state: CrmAcco
     {top.length > 0 && <p className="text-sm text-muted">{top.length} penjamin kelas A menyumbang {percent.format(share)}% pendapatan penjamin dalam 12 bulan terakhir, di luar pasien bayar sendiri.{month && ` Data lengkap sampai ${showMonth(month)}, menurut tanggal keluar.`}</p>}
     <div className="work-stages" role="group" aria-label="Saring penjamin">{filters.map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
       <span>{label}</span><strong>{pick(key).length}</strong></button>)}</div>
-    <ListTools active={Number(Boolean(pic))} sorting={sorting} search={<label className="rt-label">Cari penjamin<input type="search" className="rt-input" value={query} maxLength={160} placeholder="Nama atau tipe" onChange={event => setQuery(event.target.value)} /></label>}>
+    <ListTools active={Number(Boolean(pic))} sorting={sorting} search={{ label: 'Cari penjamin', placeholder: 'Nama atau tipe', value: query, onChange: setQuery }}>
       {pics.length > 1 && <label className="rt-label">PIC<select className="rt-input" value={pic} onChange={event => setPic(event.target.value)}>
         <option value="">Semua PIC</option>{pics.map(name => <option key={name} value={name || 'none'}>{name || 'Belum ada PIC'}</option>)}</select></label>}
     </ListTools>
