@@ -214,6 +214,16 @@ create policy team_plan_actuals_insert on public.runtut_plan_actuals as restrict
 create policy team_plan_actuals_update on public.runtut_plan_actuals as restrictive for update to authenticated
   using (runtut_private.menu_level(workspace_id,'plan')=2) with check (runtut_private.menu_level(workspace_id,'plan')=2);
 
+-- Izin Target diperiksa sekali per workspace, bukan per baris, supaya ratusan target tetap cepat dibuka.
+do $plan$
+declare item record; gate constant text := 'workspace_id in (select m.workspace_id from public.hospitalops_workspace_members m where m.user_id=(select auth.uid()) and runtut_private.rbac_allowed(m.workspace_id,''plan''))';
+begin
+  for item in select * from (values ('rbac_plan_targets','runtut_plan_targets'),('rbac_plan_actuals','runtut_plan_actuals'),
+    ('rbac_plan_coordinators','runtut_plan_coordinators'),('rbac_plan_mappings','runtut_plan_simrs_rules')) x(policy,tbl) loop
+    execute format('alter policy %I on public.%I using (%s) with check (%s)',item.policy,item.tbl,gate,gate);
+  end loop;
+end $plan$;
+
 -- Tambahkan batas menu ke fungsi yang sudah ada tanpa mengubah isi lainnya.
 do $patch$
 declare item record; definition text; space_gate constant text := 'perform runtut_private.rbac_require(w,''space'');';
