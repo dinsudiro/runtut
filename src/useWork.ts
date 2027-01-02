@@ -6,7 +6,7 @@ const dateFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZ
 export const showDate = (value: string | null | undefined) => value ? dateFormat.format(new Date(value + 'T00:00:00Z')) : '—';
 
 // Memuat daftar Ruang Kerja dan menjalankan perubahan. Daftar lama tetap tampil selama dimuat ulang.
-export function useWork<T>(client: SupabaseClient, rpc: 'runtut_work_plans' | 'runtut_work_tasks' | 'runtut_partner_deals' | 'runtut_my_ucc' | 'runtut_partners', workspace: string, kind?: string) {
+export function useWork<T>(client: SupabaseClient, rpc: 'runtut_work_plans' | 'runtut_work_tasks' | 'runtut_content_plans' | 'runtut_partner_deals' | 'runtut_my_ucc' | 'runtut_partners', workspace: string, kind?: string) {
   const [data, setData] = useState<T>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
