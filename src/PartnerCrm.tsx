@@ -8,7 +8,7 @@ import { Button } from './components/affectui/button-clean';
 const tabs: RecordTab[] = ['Kontrak', 'Jejak Relasi', 'Agenda Follow-up'];
 
 // Penjamin yang disepakati, kontrak, riwayat, dan agenda satu mitra.
-export default function PartnerCrm({ client, workspace, partner }: { client: SupabaseClient; workspace: string; partner: string }) {
+export default function PartnerCrm({ client, workspace, partner, readOnly = false }: { client: SupabaseClient; workspace: string; partner: string; readOnly?: boolean }) {
   const [data, setData] = useState<CrmData & { payers: string[] }>();
   const [tab, setTab] = useState<RecordTab>('Kontrak');
   const [draft, setDraft] = useState<string[] | null>(null);
@@ -50,8 +50,8 @@ export default function PartnerCrm({ client, workspace, partner }: { client: Sup
         <div className="rt-actions"><Button type="button" loading={busy} disabled={busy} onClick={() => void save('payers', { payers: draft }).then(done => { if (done) setDraft(null); })}>Simpan penjamin</Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => setDraft(null)}>Batal</Button></div></>
         : <div className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-words">{data.payers.join(', ') || 'Belum ditentukan'}</span>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => setDraft(data.payers)}>Ubah penjamin</Button></div>}</div>
+          {!readOnly && <Button type="button" variant="ghost" disabled={busy} onClick={() => setDraft(data.payers)}>Ubah penjamin</Button>}</div>}</div>
     <nav className="runtut-tabs" aria-label="Catatan mitra">{tabs.map(value => <button type="button" key={value} aria-current={tab === value ? 'page' : undefined} onClick={() => { setError(''); setMessage(''); setTab(value); }}>{value}</button>)}</nav>
-    <CrmRecords tab={tab} records={data} busy={busy} onTabChange={setTab} onError={text => { setMessage(''); setError(text); }} onSave={save} />
+    <CrmRecords readOnly={readOnly} tab={tab} records={data} busy={busy} onTabChange={setTab} onError={text => { setMessage(''); setError(text); }} onSave={save} />
   </div>;
 }

@@ -12,7 +12,7 @@ type Dim = 'payer' | 'procedure' | 'ucc' | 'partner' | 'plan' | 'unit' | 'source
 type Row = { key: string; name: string | null; visits: number; revenue: number };
 type Plan = { id: string; name: string; visits: number; revenue: number; own: number };
 type Summary = {
-  basis: DateBasis; manager: boolean; me: string; person: string; from: string; to: string; people: Person[];
+  basis: DateBasis; manager: boolean; can_open: boolean; me: string; person: string; from: string; to: string; people: Person[];
   total: { visits: number; revenue: number; blank: number };
   groups: Partial<Record<Dim, Row[]>>; plans: Plan[]; members: Row[] | null;
 };
@@ -77,6 +77,9 @@ export default function MyContribution({ client, workspace }: { client: Supabase
   if (!data) return failed ? retry : <LoadingRows label="Memuat kontribusi…" />;
 
   const all = data.person === 'all';
+  const choosing = data.manager || data.people.length > 1;
+  const own = !data.manager && data.person === data.me;
+  const openable = data.can_open ? open : undefined;
   const label = all ? 'Semua anggota' : data.person === 'none' ? 'Belum ada PIC' : data.people.find(item => item.id === data.person)?.name ?? '';
   const [, dimLabel, blankName] = dims.find(([key]) => key === dim)!;
   const rows = data.groups[dim] ?? [];
@@ -96,10 +99,10 @@ export default function MyContribution({ client, workspace }: { client: Supabase
         }}>{periods.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
         <label className="rt-label">Berdasarkan<select className="rt-input" value={basis} onChange={event => { setFull(false); setBasis(event.target.value as DateBasis); }}>
           {dateBases.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
-        {data.manager && <label className="rt-label">Anggota<select className="rt-input" value={data.person} onChange={event => choosePerson(event.target.value)}>
-          <option value="all">Semua anggota</option>
+        {choosing && <label className="rt-label">Anggota<select className="rt-input" value={data.person} onChange={event => choosePerson(event.target.value)}>
+          {data.manager && <option value="all">Semua anggota</option>}
           {data.people.map(item => <option key={item.id} value={item.id}>{item.name}{item.me ? ' (saya)' : ''}</option>)}
-          <option value="none">Belum ada PIC</option></select></label>}
+          {data.manager && <option value="none">Belum ada PIC</option>}</select></label>}
       </div>
       {period === 'custom' && <form className="rt-toolbar" aria-label="Pilih tanggal" onSubmit={event => { event.preventDefault(); setFull(false); setRange({ ...draft }); }}>
         <label className="rt-label">Dari<input type="date" className="rt-input" required max={draft.to || undefined} value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
@@ -110,7 +113,7 @@ export default function MyContribution({ client, workspace }: { client: Supabase
       <p className="text-muted" role="status">{loading ? 'Memuat…' : `Pasien ${between}`}</p>
 
       <dl className="contribution-total" aria-busy={loading}>
-        <div className="rt-card"><dt>{all ? 'Pendapatan semua anggota' : data.manager ? 'Pendapatan kontribusi' : 'Pendapatan kontribusi saya'}</dt><dd>{rupiah(data.total.revenue)}</dd></div>
+        <div className="rt-card"><dt>{all ? 'Pendapatan semua anggota' : own ? 'Pendapatan kontribusi saya' : 'Pendapatan kontribusi'}</dt><dd>{rupiah(data.total.revenue)}</dd></div>
         <div className="rt-card"><dt>Kunjungan</dt><dd>{number.format(data.total.visits)}</dd>
           {data.total.blank > 0 && <dd className="contribution-note">{number.format(data.total.blank)} belum ada nominal</dd>}</div>
       </dl>
@@ -118,8 +121,9 @@ export default function MyContribution({ client, workspace }: { client: Supabase
       {data.total.visits === 0 ? <><div className="rt-empty"><p>Belum ada kunjungan yang dihitung pada periode ini.</p>
         {period !== 'latest' && <Button type="button" variant="secondary" onClick={() => { setPeriod('latest'); setRange(null); }}>Lihat bulan data terakhir</Button>}</div>
         {!all && data.plans.length > 0 && <section className="space-y-3" aria-label="Event dan campaign"><h2 className="font-semibold">Event & campaign</h2>
-          <PlanTable rows={[]} plans={data.plans} mine={!data.manager} full blankName="" onOpen={open} /></section>}</> : <>
-        <div className="rt-actions"><Button type="button" variant="secondary" onClick={() => open({ title: 'Semua kunjungan' })}>Lihat {number.format(data.total.visits)} kunjungan</Button></div>
+          <PlanTable rows={[]} plans={data.plans} mine={own} full blankName="" onOpen={openable} /></section>}</> : <>
+        {openable ? <div className="rt-actions"><Button type="button" variant="secondary" onClick={() => openable({ title: 'Semua kunjungan' })}>Lihat {number.format(data.total.visits)} kunjungan</Button></div>
+          : <p className="text-muted">Nama pasien hanya bisa dilihat oleh PIC-nya dan manager.</p>}
         {data.members && <section className="space-y-3" aria-label="Kontribusi per anggota">
           <h2 className="font-semibold">Per anggota</h2>
           <ContributionTable label="Kontribusi per anggota" first="Anggota" rows={data.members} nameOf={row => row.key === 'none' ? 'Belum ada PIC' : row.name ?? '—'} onOpen={row => choosePerson(row.key)} />
@@ -130,8 +134,8 @@ export default function MyContribution({ client, workspace }: { client: Supabase
             onClick={() => { setDim(key); setFull(false); }}>{name}</button>)}</nav>
           {dim === 'procedure' && <p className="text-muted">Satu kunjungan bisa punya beberapa tindakan, jadi jumlah baris di sini bisa lebih besar dari totalnya.</p>}
           {dim === 'source' && <p className="text-muted">Tiap kunjungan dihitung untuk satu PIC. Urutannya: PIC di kunjungan, Teman UCC, mitra, lalu tipe penjamin.</p>}
-          {dim === 'plan' && !all && data.plans.length > 0 ? <PlanTable rows={rows} plans={data.plans} mine={!data.manager} full={full} blankName={blankName} onOpen={open} /> : <ContributionTable label={`Kontribusi per ${dimLabel}`} first={dimLabel} rows={full ? rows : rows.slice(0, topRows)} nameOf={nameOf}
-            onOpen={row => open({ title: nameOf(row), dim, key: row.key })} />}
+          {dim === 'plan' && !all && data.plans.length > 0 ? <PlanTable rows={rows} plans={data.plans} mine={own} full={full} blankName={blankName} onOpen={openable} /> : <ContributionTable label={`Kontribusi per ${dimLabel}`} first={dimLabel} rows={full ? rows : rows.slice(0, topRows)} nameOf={nameOf}
+            onOpen={openable && (row => openable({ title: nameOf(row), dim, key: row.key }))} />}
           {rowCount > topRows && <Button type="button" variant="ghost" onClick={() => setFull(!full)}>{full ? 'Tampilkan 10 teratas' : `Tampilkan semua ${number.format(rowCount)}`}</Button>}
         </section>
       </>}
@@ -140,7 +144,7 @@ export default function MyContribution({ client, workspace }: { client: Supabase
 }
 
 // Event dan campaign di kontribusi satu anggota. Yang dikelolanya juga menampilkan total seluruh event, yang tidak ikut dijumlahkan.
-function PlanTable({ rows, plans, mine, full, blankName, onOpen }: { rows: Row[]; plans: Plan[]; mine: boolean; full: boolean; blankName: string; onOpen: (drill: Drill) => void }) {
+function PlanTable({ rows, plans, mine, full, blankName, onOpen }: { rows: Row[]; plans: Plan[]; mine: boolean; full: boolean; blankName: string; onOpen?: (drill: Drill) => void }) {
   const managed = new Map(plans.map(plan => [plan.id, plan]));
   const list = [...rows, ...plans.filter(plan => plan.own === 0).map(plan => ({ key: plan.id, name: plan.name, visits: 0, revenue: 0 }))];
   return <>
@@ -152,7 +156,7 @@ function PlanTable({ rows, plans, mine, full, blankName, onOpen }: { rows: Row[]
         const plan = managed.get(row.key);
         const name = row.key === '' ? blankName : row.name ?? 'Nama tidak tersedia';
         return <tr key={row.key}>
-          <th scope="row">{row.visits > 0 ? <button type="button" className="work-link" onClick={() => onOpen({ title: name, dim: 'plan', key: row.key,
+          <th scope="row">{row.visits > 0 && onOpen ? <button type="button" className="work-link" onClick={() => onOpen({ title: name, dim: 'plan', key: row.key,
             note: plan && plan.own < plan.visits ? `${number.format(plan.visits - plan.own)} pasien lain dihitung untuk PIC lain, jadi tidak ada di daftar ini.` : undefined })}><RowName>{name}</RowName></button> : <RowName>{name}</RowName>}</th>
           <td className="rt-num" data-label="Kunjungan">{number.format(row.visits)}</td><td className="rt-num" data-label="Pendapatan">{rupiah(row.revenue)}</td>
           <td className="rt-num" data-label="Total kunjungan event">{plan ? number.format(plan.visits) : '—'}</td>
@@ -161,10 +165,10 @@ function PlanTable({ rows, plans, mine, full, blankName, onOpen }: { rows: Row[]
   </>;
 }
 
-function ContributionTable({ label, first, rows, nameOf, onOpen }: { label: string; first: string; rows: Row[]; nameOf: (row: Row) => string; onOpen: (row: Row) => void }) {
+function ContributionTable({ label, first, rows, nameOf, onOpen }: { label: string; first: string; rows: Row[]; nameOf: (row: Row) => string; onOpen?: (row: Row) => void }) {
   return <div className="rt-table-wrap rt-cards" tabIndex={0} role="region" aria-label={label}><table className="rt-table">
     <thead><tr><th scope="col">{first}</th><th scope="col" className="rt-num">Kunjungan</th><th scope="col" className="rt-num">Pendapatan</th></tr></thead>
-    <tbody>{rows.map(row => <tr key={row.key}><th scope="row"><button type="button" className="work-link" onClick={() => onOpen(row)}><RowName>{nameOf(row)}</RowName></button></th>
+    <tbody>{rows.map(row => <tr key={row.key}><th scope="row">{onOpen ? <button type="button" className="work-link" onClick={() => onOpen(row)}><RowName>{nameOf(row)}</RowName></button> : <RowName>{nameOf(row)}</RowName>}</th>
       <td className="rt-num" data-label="Kunjungan">{number.format(row.visits)}</td><td className="rt-num" data-label="Pendapatan">{rupiah(row.revenue)}</td></tr>)}</tbody></table></div>;
 }
 

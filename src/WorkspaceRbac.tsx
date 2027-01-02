@@ -2,6 +2,7 @@ import LoadingRows from './components/LoadingRows';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Button } from './components/affectui/button-clean';
+import Teams, { type TeamMenu } from './Teams';
 
 export const features = [
   ['space', 'Ruang Kerja'], ['plan', 'Target & Analitik'], ['visits', 'Kunjungan'], ['import', 'Impor Excel SIMRS'],
@@ -13,7 +14,10 @@ const roles = [
 type Role = typeof roles[number][0];
 type Feature = typeof features[number][0];
 type Rules = Record<Feature, boolean>;
-export type WorkspaceAccess = { role: Role; admin: boolean; features: Rules };
+// menus: 0 tidak tampil, 1 lihat saja, 2 bisa ubah. Sudah menggabungkan peran dan tim.
+export type WorkspaceAccess = {
+  role: Role; admin: boolean; features: Rules; menus: Record<TeamMenu, 0 | 1 | 2>; teams: string[]; plan_unit: string | null; visit_units: string[];
+};
 type Account = { id: string; name: string; account_role: Role };
 type TeamProfile = { id: string; name: string; role: Role; email: string | null; user_id: string | null };
 type PendingAccount = { email: string; name: string; role: Role };
@@ -104,7 +108,7 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
     : <LoadingRows label="Memuat pengaturan akses…" />;
 
   return <div className="space-y-4">
-    <p className="rt-notice">Izin fitur menambah batas pada hak akses workspace, cakupan unit koordinator, dan penugasan PIC. Impor SIMRS, Setup Referensi, dan pengelolaan RBAC mengikuti akses admin workspace yang berlaku.</p>
+    <p className="rt-notice">Peran menentukan boleh melakukan apa. Tim menentukan menu yang tampil. Impor SIMRS, Setup Referensi, dan pengelolaan RBAC mengikuti akses admin workspace yang berlaku.</p>
     <section className="rt-card space-y-3">
       <h2 className="font-semibold">Tambah anggota</h2>
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={e => void saveProfile(e)}>
@@ -151,6 +155,7 @@ export default function WorkspaceRbac({ client, workspace, userId, onChange }: {
         </li>)}</ul>
       </div>}
     </section>
+    <Teams key={attempt} client={client} workspace={workspace} />
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <form className="rt-card space-y-3" onSubmit={e => void save(e, 'role')}>
         <h2 className="font-semibold">Jenis akun</h2>

@@ -13,7 +13,7 @@ type Data = {
   requests: { id: string; name: string; status: 'pending' | 'rejected' }[];
 };
 
-export default function MyUcc({ client, workspace }: { client: SupabaseClient; workspace: string }) {
+export default function MyUcc({ client, workspace, readOnly = false }: { client: SupabaseClient; workspace: string; readOnly?: boolean }) {
   const { data, loadError, reload, busy, error, message, run, clear } = useWork<Data>(client, 'runtut_my_ucc', workspace);
   const editor = useReferenceEditor();
   const [query, setQuery] = useState('');
@@ -26,7 +26,7 @@ export default function MyUcc({ client, workspace }: { client: SupabaseClient; w
     if (await run('add', Object.fromEntries(new FormData(event.currentTarget)), data?.direct ? 'Teman UCC ditambahkan.' : 'Teman UCC diajukan ke manager.')) editor.close(true);
   }
   return <div className="space-y-4">
-    <div className="rt-actions"><Button ref={editor.addButtonRef} type="button" onClick={() => { clear(); editor.show(); }}>{data.direct ? 'Tambah Teman UCC' : 'Ajukan Teman UCC'}</Button></div>
+    {!readOnly && <div className="rt-actions"><Button ref={editor.addButtonRef} type="button" onClick={() => { clear(); editor.show(); }}>{data.direct ? 'Tambah Teman UCC' : 'Ajukan Teman UCC'}</Button></div>}
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
     {error && !editor.open && <p role="alert" className="rt-notice" data-tone="danger">{error}</p>}
     {editor.open && <form ref={editor.formRef} className="rt-card space-y-3" aria-label="Teman UCC baru" onSubmit={event => void submit(event)}>
@@ -40,7 +40,7 @@ export default function MyUcc({ client, workspace }: { client: SupabaseClient; w
       <ul className="divide-y divide-line">{data.requests.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
         <span className="min-w-0 font-semibold">{item.name}</span>
         <span className="rt-actions"><Badge size="md" dot tone={item.status === 'pending' ? 'warning' : 'danger'}>{item.status === 'pending' ? 'Menunggu persetujuan' : 'Ditolak'}</Badge>
-          {item.status === 'pending' && <Button type="button" variant="ghost" disabled={busy} aria-label={`Batalkan pengajuan ${item.name}`}
+          {!readOnly && item.status === 'pending' && <Button type="button" variant="ghost" disabled={busy} aria-label={`Batalkan pengajuan ${item.name}`}
             onClick={() => void run('cancel', { id: item.id }, 'Pengajuan dibatalkan.')}>Batalkan</Button>}</span>
       </li>)}</ul></section>}
     {data.items.length > 0 && <label className="rt-label">Cari Teman UCC<input type="search" className="rt-input" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} /></label>}

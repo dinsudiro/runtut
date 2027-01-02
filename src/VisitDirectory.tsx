@@ -281,8 +281,8 @@ function EditVisit({ client, workspace, visit, canManage, onCancel, onSaved, onC
   </form>;
 }
 
-function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startEditing = false, inline = false }: {
-  client: SupabaseClient; workspace: string; id: string; canEdit: boolean; startEditing?: boolean; inline?: boolean; onClose: () => void; onChange: () => void;
+function VisitDetail({ client, workspace, id, canEdit, readOnly = false, onClose, onChange, startEditing = false, inline = false }: {
+  client: SupabaseClient; workspace: string; id: string; canEdit: boolean; readOnly?: boolean; startEditing?: boolean; inline?: boolean; onClose: () => void; onChange: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(startEditing);
@@ -294,7 +294,8 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
   }).returns<Visit>().abortSignal(signal), [client, workspace, id]);
   const { data: loaded, pending, error, retry } = useQuery(request);
   const data = saved ?? loaded;
-  const showEditor = editing && Boolean(data && (canEdit || data.can_edit_attribution));
+  const canChange = Boolean(data && !readOnly && (canEdit || data.can_edit_attribution));
+  const showEditor = editing && canChange;
   async function claim() {
     if (claiming || !data) return;
     setClaiming(true); setClaimError(false);
@@ -355,7 +356,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
           </ul>
         </section> : null}
       </div>}
-      {data && (canEdit || data.can_edit_attribution) && !pending && (showEditor
+      {data && canChange && !pending && (showEditor
         ? <EditVisit client={client} workspace={workspace} visit={data} canManage={canEdit} onCancel={() => setEditing(false)}
             onSaved={(visit) => { setSaved(visit); setEditing(false); onChange(); }}
             onConflict={() => { setSaved(null); setEditing(false); retry(); onChange(); }} />
@@ -364,7 +365,7 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
         {data.my_pic_claim === 'pending' && <p role="status">Klaim PIC menunggu ACC Manager.</p>}
         {data.my_pic_claim === 'rejected' && <p>Klaim PIC terakhir ditolak.</p>}
         {data.my_pic_claim === 'approved' && <p>Klaim PIC terakhir disetujui.</p>}
-        {!data.can_edit_attribution && data.my_pic_claim !== 'pending' &&
+        {!readOnly && !data.can_edit_attribution && data.my_pic_claim !== 'pending' &&
           <Button variant="secondary" type="button" disabled={claiming} onClick={claim}>
             {claiming ? 'Mengajukan…' : 'Klaim PIC Kunjungan'}
           </Button>}
@@ -377,8 +378,8 @@ function VisitDetail({ client, workspace, id, canEdit, onClose, onChange, startE
         aria-labelledby="visit-title" className="runtut-sheet">{content}</dialog>;
 }
 
-function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, previous, next, onVisitChange }: {
-  client: SupabaseClient; workspace: string; canEdit: boolean; filters: Filters; cursor: string | null;
+function VisitPage({ client, workspace, canEdit, readOnly, filters, cursor, pageNumber, previous, next, onVisitChange }: {
+  client: SupabaseClient; workspace: string; canEdit: boolean; readOnly: boolean; filters: Filters; cursor: string | null;
   pageNumber: number; previous: () => void; next: (cursor: string) => void; onVisitChange: () => void;
 }) {
   const [selected, select] = useState<string | null>(null);
@@ -436,20 +437,22 @@ function VisitPage({ client, workspace, canEdit, filters, cursor, pageNumber, pr
       </div>
     </nav>
     </section>
-    {selected && <VisitDetail key={selected} client={client} workspace={workspace} id={selected} canEdit={canEdit} inline={inline} onChange={() => { retry(); onVisitChange(); }}
+    {selected && <VisitDetail key={selected} client={client} workspace={workspace} id={selected} canEdit={canEdit} readOnly={readOnly} inline={inline} onChange={() => { retry(); onVisitChange(); }}
       onClose={() => { select(null); requestAnimationFrame(() => trigger.current?.focus()); }} />}
   </div>;
 }
 
-function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClient; workspace: string; canEdit: boolean }) {
+function WorkspaceVisits({ client, workspace, canEdit, readOnly, units }: { client: SupabaseClient; workspace: string; canEdit: boolean; readOnly: boolean; units: string[] }) {
+  // Filter awal tim bisa berisi beberapa unit layanan, dikirim dengan pemisah |.
+  const teamUnits = units.join('|');
   const [filterOpen, setFilterOpen] = useState(false);
   const optionsRequest = useCallback((signal: AbortSignal) => filterOpen
     ? client.rpc('hospitalops_patient_filter_options', { target_workspace: workspace })
       .returns<FilterOptions>().abortSignal(signal)
     : Promise.resolve({ data: null, error: null }), [client, workspace, filterOpen]);
   const options = useQuery<FilterOptions>(optionsRequest);
-  const [draft, setDraft] = useState(emptyFilters);
-  const [filters, setFilters] = useState(emptyFilters);
+  const [draft, setDraft] = useState({ ...emptyFilters, unit: teamUnits });
+  const [filters, setFilters] = useState({ ...emptyFilters, unit: teamUnits });
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const cursor = cursors[cursors.length - 1];
   const invalidRange = Boolean(draft.from && draft.to && draft.from > draft.to);
@@ -492,7 +495,8 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
                 disabled={options.pending || options.error}
                 onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}>
                 <option value="">Semua {name === 'unit' ? 'unit' : 'tipe penjamin'}</option>
-                {draft[name] && !values.includes(draft[name]) && <option value={draft[name]}>{draft[name]}</option>}
+                {name === 'unit' && units.length > 1 && <option value={teamUnits}>{units.join(' + ')}</option>}
+                {draft[name] && !values.includes(draft[name]) && !(name === 'unit' && units.length > 1 && draft[name] === teamUnits) && <option value={draft[name]}>{draft[name]}</option>}
                 {values.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </label>)}
@@ -507,7 +511,7 @@ function WorkspaceVisits({ client, workspace, canEdit }: { client: SupabaseClien
       {invalidRange && <p role="alert" className="rt-notice" data-tone="danger">Tanggal akhir harus sama atau setelah tanggal awal.</p>}
     </form>
     <VisitPage key={JSON.stringify([filters, cursor])} client={client} workspace={workspace}
-      canEdit={canEdit} onVisitChange={options.retry} filters={filters} cursor={cursor} pageNumber={cursors.length}
+      canEdit={canEdit} readOnly={readOnly} onVisitChange={options.retry} filters={filters} cursor={cursor} pageNumber={cursors.length}
       previous={() => setCursors((current) => current.length > 1 ? current.slice(0, -1) : current)}
       next={(next) => setCursors((current) => current[current.length - 1] === next ? current : [...current, next])} />
   </>;
@@ -527,7 +531,7 @@ const references = [
   ['ucc', 'Teman UCC'],
 ] as const;
 const spaces = [['task', 'Tugas Saya'], ['event', 'Event'], ['campaign', 'Campaign'], ['pipeline', 'Pipeline Mitra'],
-  ['ucc', 'Teman UCC Saya'], ['content', 'Rencana Konten'], ['contribution', 'Kontribusi Saya'], ['claims', 'Approval']] as const;
+  ['ucc', 'Teman UCC Saya'], ['content', 'Rencana Konten'], ['contribution', 'Kontribusi Saya'], ['approvals', 'Approval']] as const;
 const crmViews = [['payer', 'Penjamin'], ['partner', 'Mitra']] as const;
 const approvalViews: [RequestStatus, string][] = [
   ['pending', 'Menunggu ACC'], ['approved', 'Riwayat disetujui'], ['rejected', 'Riwayat ditolak'],
@@ -586,20 +590,21 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
   const access = useInitialAccess ? data?.initial_access : accessResult?.access;
   if (!access) return <div className="runtut-content"><LoadError message="Izin fitur gagal dimuat." retry={() => reloadAccess(n => n + 1)} />{account}</div>;
   const canEdit = membership?.role === 'owner';
-  const allowed = access.features;
+  const { features: allowed, menus } = access;
   const canAnalyze = allowed.plan && access.role === 'manager' && workspace.id === analyticsWorkspaceId;
   const activePlan = planKind === 'analytics' && !canAnalyze ? 'service' : planKind;
   const visiblePages = workspacePages.filter(([key]) =>
     key === 'reference' ? allowed.references || access.admin
-    : key === 'visits' ? allowed.visits || allowed.import
-    : key === 'space' ? allowed.space || allowed.approvals
-    : key === 'leads' ? allowed.crm : allowed[key]);
+    : key === 'visits' ? menus.visits > 0 || allowed.import
+    : key === 'space' ? spaces.some(([item]) => menus[item] > 0)
+    : menus[key] > 0);
   const active = visiblePages.some(([key]) => key === page) ? page : visiblePages[0]?.[0];
   if (!active) return <div className="runtut-content"><p>Belum ada fitur yang diizinkan untuk akun ini.</p>{account}</div>;
-  const spaceItems = spaces.filter(([key]) => key === 'claims' ? allowed.approvals : allowed.space);
+  const spaceItems = spaces.filter(([key]) => menus[key] > 0);
   const activeSpace = spaceItems.some(([key]) => key === spaceView) ? spaceView : spaceItems[0]?.[0] ?? 'task';
-  const claimsOpen = active === 'space' && activeSpace === 'claims';
   const importing = allowed.import && (visitPage === 'import' || !allowed.visits);
+  const viewOnly = active !== 'reference' && !(active === 'visits' && importing) && !(active === 'space' && activeSpace === 'contribution') && menus[active === 'space' ? activeSpace : active] === 1;
+  const claimsOpen = active === 'space' && activeSpace === 'approvals';
   const referenceView = allowed.references ? referenceKind : 'rbac';
   const visitItems: ['directory' | 'import', string][] = [];
   if (allowed.visits) visitItems.push(['directory', 'Daftar Kunjungan']);
@@ -702,7 +707,8 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       </div>
     </dialog>
     <section id="runtut-main-content" tabIndex={-1} className="runtut-content space-y-4" aria-labelledby="runtut-page-title">
-    {active === 'space' ? activeSpace === 'claims' ? <>
+    {viewOnly && <p className="rt-notice">Lihat saja untuk tim {access.teams.join(' dan ')}.</p>}
+    {active === 'space' ? activeSpace === 'approvals' ? <>
       {canEdit && <nav className="runtut-tabs" aria-label="Status pengajuan">
         {approvalViews.map(([id, label]) => <button key={id} type="button" aria-current={approvalView === id ? 'page' : undefined}
           onClick={() => { setApprovalVisit(null); setApprovalView(id); }}>{label}</button>)}
@@ -710,15 +716,15 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
       <WorkApprovals key={workspace.id + approvalView + 'work'} client={client} workspace={workspace.id} view={canEdit ? approvalView : 'pending'} />
       <PicClaims key={workspace.id + approvalView} view={canEdit ? approvalView : 'pending'} client={client} workspace={workspace.id} canManage={canEdit}
       onOpenVisit={id => { if (allowed.visits) setApprovalVisit(id); }} />
-    </> : activeSpace === 'pipeline' ? <PartnerDeals key={workspace.id} client={client} workspace={workspace.id}
+    </> : activeSpace === 'pipeline' ? <PartnerDeals key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.pipeline < 2}
         onOpenCrm={allowed.crm ? openPartner : undefined} />
-      : activeSpace === 'ucc' ? <MyUcc key={workspace.id} client={client} workspace={workspace.id} />
-      : activeSpace === 'content' ? <ContentPlans key={workspace.id} client={client} workspace={workspace.id} />
+      : activeSpace === 'ucc' ? <MyUcc key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.ucc < 2} />
+      : activeSpace === 'content' ? <ContentPlans key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.content < 2} />
       : activeSpace === 'contribution' ? <MyContribution key={workspace.id} client={client} workspace={workspace.id} />
-      : activeSpace === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} />
-      : <WorkPlans key={workspace.id + activeSpace} client={client} workspace={workspace.id} kind={activeSpace} /> : active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} /> : active === 'plan' ? activePlan === 'analytics'
+      : activeSpace === 'task' ? <WorkTasks key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.task < 2} />
+      : <WorkPlans key={workspace.id + activeSpace} client={client} workspace={workspace.id} kind={activeSpace} readOnly={menus[activeSpace] < 2} /> : active === 'leads' ? <CampaignLeads key={workspace.id} client={client} workspace={workspace.id} canLink={allowed.visits} readOnly={menus.leads < 2} /> : active === 'plan' ? activePlan === 'analytics'
       ? <WorkspaceAnalytics key={workspace.id} client={client} workspace={workspace.id} />
-      : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} kind={activePlan} /> : active === 'crm' ? crmView === 'partner' ? <Partners key={workspace.id + (partner ?? '')} client={client} workspace={workspace.id} initial={partner} /> : <PayerCrm key={workspace.id} client={client} workspace={workspace.id} selected={payer}
+      : <WorkspacePlan key={workspace.id} client={client} workspace={workspace.id} userId={userId} canManage={canEdit} readOnly={menus.plan < 2} defaultUnit={access.plan_unit} kind={activePlan} /> : active === 'crm' ? crmView === 'partner' ? <Partners key={workspace.id + (partner ?? '')} client={client} workspace={workspace.id} initial={partner} readOnly={menus.crm < 2} /> : <PayerCrm key={workspace.id} client={client} workspace={workspace.id} readOnly={menus.crm < 2} selected={payer}
       onSelect={value => { setPayerTab('Profil Penjamin'); setPayer(value); }} tab={payerTab} onTabChange={setPayerTab} onOpenPartner={openPartner} /> : active === 'reference'
       ? referenceView === 'rbac'
         ? <WorkspaceRbac key={workspace.id} client={client} workspace={workspace.id} userId={userId} onChange={() => reloadAccess(n => n + 1)} />
@@ -727,9 +733,9 @@ export default function VisitDirectory({ client, userId, account }: { client: Su
           : <PayerReference key={workspace.id + referenceView} kind={referenceView} client={client} workspace={workspace.id} />
       : importing
         ? <SimrsImport key={workspace.id} client={client} workspace={workspace.id} />
-        : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} />}
+        : <WorkspaceVisits key={workspace.id} client={client} workspace={workspace.id} canEdit={canEdit} readOnly={menus.visits < 2} units={access.visit_units} />}
     {claimsOpen && allowed.visits && approvalVisit && <VisitDetail key={approvalVisit} client={client} workspace={workspace.id}
-      id={approvalVisit} canEdit={canEdit} startEditing onClose={() => setApprovalVisit(null)} onChange={() => {}} />}
+      id={approvalVisit} canEdit={canEdit} readOnly={menus.visits < 2} startEditing onClose={() => setApprovalVisit(null)} onChange={() => {}} />}
     </section>
     {visiblePages.length > 1 && <nav className="runtut-bottom-nav" aria-label="Navigasi cepat">
       {/* Setup Referensi dibuka lewat menu supaya navigasi bawah tetap muat. */}

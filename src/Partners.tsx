@@ -22,7 +22,7 @@ type Tab = 'list' | 'unknown' | 'gaps';
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const count = new Intl.NumberFormat('id-ID');
 
-export default function Partners({ client, workspace, initial = null }: { client: SupabaseClient; workspace: string; initial?: string | null }) {
+export default function Partners({ client, workspace, initial = null, readOnly = false }: { client: SupabaseClient; workspace: string; initial?: string | null; readOnly?: boolean }) {
   const work = useWork<Data>(client, 'runtut_partners', workspace);
   const { data, loadError, reload, busy, error, message, run, clear } = work;
   const editor = useReferenceEditor();
@@ -129,7 +129,7 @@ export default function Partners({ client, workspace, initial = null }: { client
         {selected.payers.length > 0 && <div className="space-y-2"><h3 className="font-semibold">Pendapatan per penjamin</h3>
           <ul className="divide-y divide-line">{selected.payers.map(payer => <li key={payer.name} className="flex flex-wrap justify-between gap-2 py-2">
             <span className="min-w-0">{payer.name}<small className="block text-muted">{count.format(payer.visits)} kunjungan</small></span><span className="tabular-nums">{currency.format(payer.revenue)}</span></li>)}</ul></div>}
-        <PartnerCrm key={selected.id} client={client} workspace={workspace} partner={selected.id} />
+        <PartnerCrm key={selected.id} client={client} workspace={workspace} partner={selected.id} readOnly={readOnly} />
         {selected.groups.length > 0 && <div className="space-y-2"><h3 className="font-semibold">Nama Group SIMRS</h3>
           <ul className="divide-y divide-line">{selected.groups.map(group => <li key={group.key} className="flex flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0">{group.name}</span>
             {manager && <Button type="button" variant="ghost" disabled={busy} aria-label={`Lepas ${group.name}`}

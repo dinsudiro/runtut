@@ -25,7 +25,7 @@ const toneOf = (item: Content): BadgeTone => isLate(item) ? 'danger' : tones[ite
 const reveal = (node: HTMLElement | null) => node?.scrollIntoView({ block: 'nearest' });
 const moment = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
 
-export default function ContentPlans({ client, workspace }: { client: SupabaseClient; workspace: string }) {
+export default function ContentPlans({ client, workspace, readOnly = false }: { client: SupabaseClient; workspace: string; readOnly?: boolean }) {
   const { data, loadError, reload, busy, error, message, run, clear } = useWork<Data>(client, 'runtut_content_plans', workspace);
   const editor = useReferenceEditor();
   const [view, setView] = useState<'table' | 'calendar'>('table');
@@ -70,7 +70,7 @@ export default function ContentPlans({ client, workspace }: { client: SupabaseCl
 
   return <div className="space-y-4">
     <div className="rt-actions work-actions">
-      <Button ref={editor.addButtonRef} type="button" onClick={() => show(null, 'edit')}>Tambah konten</Button>
+      {!readOnly && <Button ref={editor.addButtonRef} type="button" onClick={() => show(null, 'edit')}>Tambah konten</Button>}
       <ViewSwitch view={view} onChange={setView} />
     </div>
     {message && <p role="status" className="rt-notice" data-tone="success">{message}</p>}
@@ -122,9 +122,9 @@ export default function ContentPlans({ client, workspace }: { client: SupabaseCl
           if (await run('delete', { id: selected.id, revision: selected.revision }, 'Konten dihapus.')) close(true);
         }}>Hapus konten</Button><Button type="button" variant="ghost" disabled={busy} onClick={() => setMode('detail')}>Batal</Button></div></div>
         : <div className="rt-actions">
-          {selected.can_edit && !['Tayang', 'Batal'].includes(selected.status) && <Button type="button" disabled={busy} onClick={() => show(selected.id, 'publish')}>Tandai tayang</Button>}
-          {selected.can_edit && <Button type="button" variant="secondary" disabled={busy} onClick={() => show(selected.id, 'edit')}>Ubah</Button>}
-          {selected.can_delete && <Button type="button" variant="ghost" disabled={busy} onClick={() => { clear(); setMode('delete'); }}>Hapus</Button>}
+          {!readOnly && selected.can_edit && !['Tayang', 'Batal'].includes(selected.status) && <Button type="button" disabled={busy} onClick={() => show(selected.id, 'publish')}>Tandai tayang</Button>}
+          {!readOnly && selected.can_edit && <Button type="button" variant="secondary" disabled={busy} onClick={() => show(selected.id, 'edit')}>Ubah</Button>}
+          {!readOnly && selected.can_delete && <Button type="button" variant="ghost" disabled={busy} onClick={() => { clear(); setMode('delete'); }}>Hapus</Button>}
           <Button type="button" variant="ghost" disabled={busy} onClick={() => close()}>Tutup</Button>
         </div>}
     </section>}
@@ -148,7 +148,7 @@ export default function ContentPlans({ client, workspace }: { client: SupabaseCl
           <th scope="row"><button type="button" className="work-link" onClick={() => show(row.id, 'detail')}><RowName>{row.title}</RowName></button>{row.touchpoint_name && <small>{row.touchpoint_name}</small>}</th>
           <td className="work-nowrap" data-label="Tanggal tayang">{showDate(row.publish_on)}{isLate(row) && <small className="work-late">Terlambat</small>}</td>
           <td data-label="Kanal">{row.channel}</td><td data-label="Format">{row.format}</td><td data-label="PIC">{row.pic_name}</td>
-          <td data-label="Status">{row.can_edit ? <select className="rt-input work-status" aria-label={`Status ${row.title}`} value={row.status} disabled={busy} onChange={event => change(row, event.target.value)}>{options(statuses)}</select>
+          <td data-label="Status">{row.can_edit && !readOnly ? <select className="rt-input work-status" aria-label={`Status ${row.title}`} value={row.status} disabled={busy} onChange={event => change(row, event.target.value)}>{options(statuses)}</select>
             : <Badge size="md" dot tone={toneOf(row)}>{row.status}</Badge>}</td>
           <td data-label="Hasil">{row.link ? <a className="work-link" href={row.link} target="_blank" rel="noopener noreferrer" aria-label={`Buka hasil ${row.title}`}>Buka</a> : '—'}</td>
         </tr>)}</tbody></table></div>}

@@ -11,7 +11,7 @@ import WorkspaceSimrsRules from './WorkspaceSimrsRules';
 import { PicAccountSelect, type PlanPicProfile } from './PicAccounts';
 import { planUnits, readPlanWorkbook, type PlanKind, type PlanTarget } from './workspaceWorkbook';
 
-type Scope = { client: SupabaseClient; workspace: string; userId: string; canManage: boolean };
+type Scope = { client: SupabaseClient; workspace: string; userId: string; canManage: boolean; readOnly?: boolean };
 type Actual = { volume: number; evidence: string; revision: number; updated_at: string };
 type SimrsActual = { mapped: boolean; rs_volume: number | null; rs_revenue: number | null; volume: number | null; revenue: number | null };
 type Target = PlanTarget & { runtut_plan_actuals: Actual | Actual[] | null; pic_profile_id?: string | null };
@@ -57,7 +57,7 @@ function Metric({ label, actual, target, format = count, showProgress = true, ta
   </div>;
 }
 
-function Detail({ client, workspace, row, userId, canManage, manage, basis, onClose, onSaved, simrs, onRefreshSimrs, profiles }: Scope & {
+function Detail({ client, workspace, row, userId, canManage, readOnly = false, manage, basis, onClose, onSaved, simrs, onRefreshSimrs, profiles }: Scope & {
   basis: DateBasis; row: Target; manage: boolean; onClose: () => void; onSaved: () => void; simrs?: SimrsActual; onRefreshSimrs: () => void; profiles: PlanPicProfile[];
 }) {
   const [pic, setPic] = useState(row.pic_profile_id ? 'profile:' + row.pic_profile_id : row.pic_id ?? '');
@@ -65,7 +65,7 @@ function Detail({ client, workspace, row, userId, canManage, manage, basis, onCl
   const [error, setError] = useState('');
   const actual = actualOf(row);
   const editing = manage && canManage;
-  const canRecord = !simrs?.mapped && isActive(row) && (canManage || (row.kind !== 'service' && row.pic_id === userId));
+  const canRecord = !readOnly && !simrs?.mapped && isActive(row) && (canManage || (row.kind !== 'service' && row.pic_id === userId));
   const percent = row.measure === '%';
   const serviceLine = row.kind === 'service' ? Number((JSON.parse(row.key) as string[])[2]) : 0;
   const shownVolume = simrs?.mapped ? simrs.volume : actual?.volume;
@@ -153,14 +153,14 @@ function Detail({ client, workspace, row, userId, canManage, manage, basis, onCl
   </section>;
 }
 
-export default function WorkspacePlan(props: Scope & { kind: PlanKind }) {
+export default function WorkspacePlan(props: Scope & { kind: PlanKind; defaultUnit?: string | null }) {
   const { client, workspace, canManage, kind } = props;
   const [manage, setManage] = useState(false);
   const [profiles, setProfiles] = useState<PlanPicProfile[]>([]);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const resultNotice = useRef<HTMLParagraphElement | null>(null);
   const [period, setPeriod] = useState('2027-01');
-  const [unit, setUnit] = useState('');
+  const [unit, setUnit] = useState(props.defaultUnit ?? '');
   const [basis, setBasis] = useState<DateBasis>('keluar');
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 960px)').matches);
   useEffect(() => {
